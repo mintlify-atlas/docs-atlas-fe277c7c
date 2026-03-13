@@ -1,0 +1,139 @@
+---
+title: Update Tag
+description: Update an existing tag's name or color
+---
+
+## PUT /api/tags/{tagId}
+
+Updates the name and/or color of an existing tag. You can update one or both fields in a single request. Any tasks, subtasks, or folders already using this tag will reflect the updated information.
+
+<Note>
+  This endpoint requires JWT authentication. Include your access token in the `Authorization` header.
+</Note>
+
+### Path Parameters
+
+<ParamField path="tagId" type="long" required>
+  The unique identifier of the tag to update.
+</ParamField>
+
+### Request Body
+
+<ParamField body="tagName" type="string">
+  The new name for the tag. Maximum length is 100 characters. If not provided, the tag name will remain unchanged.
+</ParamField>
+
+<ParamField body="color" type="string">
+  The new hex color code for the tag (e.g., `#FF5733`, `#3498DB`). Must be 7 characters including the `#` symbol. If not provided, the color will remain unchanged.
+</ParamField>
+
+<Note>
+  Both fields are optional, but at least one should be provided to update the tag.
+</Note>
+
+### Response
+
+<ResponseField name="tagId" type="long">
+  The unique identifier of the tag.
+</ResponseField>
+
+<ResponseField name="tagName" type="string">
+  The updated name of the tag.
+</ResponseField>
+
+<ResponseField name="color" type="string">
+  The updated hex color code of the tag, or null if not set.
+</ResponseField>
+
+### Status Codes
+
+- `200 OK` - Tag successfully updated
+- `401 Unauthorized` - Missing or invalid authentication token
+- `404 Not Found` - Tag does not exist or does not belong to the authenticated user
+- `400 Bad Request` - Invalid input data or validation errors
+
+### Example Request
+
+<CodeGroup>
+
+```bash curl
+curl -X PUT https://api.taskpro.com/api/tags/1 \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer YOUR_ACCESS_TOKEN" \
+  -d '{
+    "tagName": "High Priority",
+    "color": "#E74C3C"
+  }'
+```
+
+```javascript JavaScript
+const tagId = 1;
+const response = await fetch(`https://api.taskpro.com/api/tags/${tagId}`, {
+  method: 'PUT',
+  headers: {
+    'Content-Type': 'application/json',
+    'Authorization': 'Bearer YOUR_ACCESS_TOKEN'
+  },
+  body: JSON.stringify({
+    tagName: 'High Priority',
+    color: '#E74C3C'
+  })
+});
+
+const updatedTag = await response.json();
+```
+
+```python Python
+import requests
+
+tag_id = 1
+response = requests.put(
+    f'https://api.taskpro.com/api/tags/{tag_id}',
+    headers={
+        'Authorization': 'Bearer YOUR_ACCESS_TOKEN'
+    },
+    json={
+        'tagName': 'High Priority',
+        'color': '#E74C3C'
+    }
+)
+
+updated_tag = response.json()
+```
+
+</CodeGroup>
+
+### Example Response
+
+```json
+{
+  "tagId": 1,
+  "tagName": "High Priority",
+  "color": "#E74C3C"
+}
+```
+
+### Partial Update Example
+
+You can update just the color without changing the name:
+
+```bash curl
+curl -X PUT https://api.taskpro.com/api/tags/1 \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer YOUR_ACCESS_TOKEN" \
+  -d '{
+    "color": "#9B59B6"
+  }'
+```
+
+### Error Response
+
+```json
+{
+  "detail": "Tag not found"
+}
+```
+
+<Warning>
+  Updating a tag's name or color will affect all tasks, subtasks, and folders that use this tag. The changes will be reflected immediately across your entire workspace.
+</Warning>

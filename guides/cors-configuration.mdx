@@ -1,0 +1,316 @@
+---
+title: 'CORS Configuration'
+description: 'Learn how to configure Cross-Origin Resource Sharing (CORS) for the Task Pro API'
+---
+
+## Overview
+
+Task Pro API uses a flexible CORS configuration system that allows you to control which frontend origins can access your API. The configuration supports development, staging, and production environments through environment variables.
+
+## Configuration Architecture
+
+The CORS setup is implemented in `CorsConfig.kt:14-42` and provides three configuration modes:
+
+<Steps>
+  <Step title="No Origins (Default)">
+    When `APP_CORS_ALLOWED_ORIGINS` is not set, CORS is disabled for maximum security
+  </Step>
+  <Step title="Wildcard Mode">
+    Setting `APP_CORS_ALLOWED_ORIGINS=*` allows all origins (credentials disabled)
+  </Step>
+  <Step title="Specific Origins">
+    Comma-separated list of origins enables precise control with credentials support
+  </Step>
+</Steps>
+
+## Implementation Details
+
+### Configuration Class
+
+The CORS configuration reads from the `app.cors.allowed-origins` property and intelligently handles three scenarios:
+
+```kotlin CorsConfig.kt
+@Configuration
+class CorsConfig(
+    @Value("\${app.cors.allowed-origins:}")
+    private val allowedOriginsRaw: String = ""
+) : WebMvcConfigurer {
+
+    private val allowedOrigins: List<String>
+
+    init {
+        allowedOrigins = if (allowedOriginsRaw.isBlank()) emptyList()
+        else allowedOriginsRaw.split(',').map { it.trim() }
+    }
+
+    override fun addCorsMappings(registry: CorsRegistry) {
+        val mapping = registry.addMapping("/**")
+            .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
+            .allowedHeaders("*")
+
+        if (allowedOrigins.isEmpty()) {
+            // No origins set: secure by default
+        } else if (allowedOrigins.size == 1 && allowedOrigins[0] == "*") {
+            mapping.allowedOriginPatterns("*")
+            mapping.allowCredentials(false)
+        } else {
+            mapping.allowedOrigins(*allowedOrigins.toTypedArray())
+            mapping.allowCredentials(true)
+        }
+    }
+}
+```
+
+### Allowed HTTP Methods
+
+All CORS configurations permit these HTTP methods (see `CorsConfig.kt:28`):
+- `GET` - Retrieve resources
+- `POST` - Create new resources
+- `PUT` - Update existing resources
+- `DELETE` - Remove resources
+- `OPTIONS` - Preflight requests
+
+### Headers and Credentials
+
+- **Headers**: All headers are allowed (`allowedHeaders("*")` in `CorsConfig.kt:29`)
+- **Credentials**: Automatically enabled for specific origins, disabled for wildcard mode (see `CorsConfig.kt:36-39`)
+
+## Environment Variable Setup
+
+### Setting APP_CORS_ALLOWED_ORIGINS
+
+<CodeGroup>
+
+```bash Development (Single Origin)
+export APP_CORS_ALLOWED_ORIGINS=http://localhost:3000
+```
+
+```bash Production (Multiple Origins)
+export APP_CORS_ALLOWED_ORIGINS=https://app.example.com,https://admin.example.com
+```
+
+```bash Open Development (All Origins)
+export APP_CORS_ALLOWED_ORIGINS=*
+```
+
+```properties application.properties
+app.cors.allowed-origins=https://app.example.com,https://admin.example.com
+```
+
+</CodeGroup>
+
+<Note>
+The configuration automatically trims whitespace, so you can format your comma-separated list for readability.
+</Note>
+
+## Security Considerations
+
+### Production Best Practices
+
+<Warning>
+Never use wildcard (`*`) origins in production. Always specify exact domain names.
+</Warning>
+
+Follow these security guidelines:
+
+1. **Specific Origins Only**: List exact origins that should access your API
+2. **HTTPS in Production**: Only allow `https://` origins in production environments
+3. **Credentials**: Enabled automatically for specific origins (required for JWT cookies)
+4. **Regular Audits**: Review allowed origins when deploying new frontends
+
+### Secure Configuration Example
+
+```bash
+# ✅ Good - Specific origins with HTTPS
+APP_CORS_ALLOWED_ORIGINS=https://app.taskpro.com,https://admin.taskpro.com
+
+# ❌ Bad - Wildcard in production
+APP_CORS_ALLOWED_ORIGINS=*
+
+# ❌ Bad - HTTP in production
+APP_CORS_ALLOWED_ORIGINS=http://app.taskpro.com
+```
+
+## Common Issues and Solutions
+
+<AccordionGroup>
+  <Accordion title="CORS errors in browser console">
+    **Symptom**: Browser shows "Access-Control-Allow-Origin" error
+    
+    **Solutions**:
+    - Verify `APP_CORS_ALLOWED_ORIGINS` includes your frontend URL
+    - Check for exact match (including protocol and port)
+    - Ensure no trailing slashes in origin URLs
+    
+    ```bash
+    # ✅ Correct
+    APP_CORS_ALLOWED_ORIGINS=http://localhost:3000
+    
+    # ❌ Incorrect (trailing slash)
+    APP_CORS_ALLOWED_ORIGINS=http://localhost:3000/
+    ```
+  </Accordion>
+
+  <Accordion title="Preflight requests failing">
+    **Symptom**: OPTIONS requests return 403 or 401
+    
+    **Solution**: Ensure your security configuration allows OPTIONS method. The API permits OPTIONS by default in `CorsConfig.kt:28`, but verify security filters don't block it.
+  </Accordion>
+
+  <Accordion title="Credentials not being sent">
+    **Symptom**: JWT tokens not included in requests
+    
+    **Solutions**:
+    - Don't use wildcard origins (credentials are disabled for `*`)
+    - Frontend must set `credentials: 'include'` in fetch/axios
+    - Ensure origin is in the allowed list
+  </Accordion>
+
+  <Accordion title="Environment variable not recognized">
+    **Symptom**: CORS still blocks requests after setting variable
+    
+    **Solutions**:
+    - Restart the Spring Boot application
+    - Verify variable name: `APP_CORS_ALLOWED_ORIGINS` (uppercase, underscores)
+    - Check application.properties uses: `app.cors.allowed-origins` (lowercase, hyphens)
+  </Accordion>
+</AccordionGroup>
+
+## Frontend Integration
+
+### JavaScript/TypeScript (Fetch API)
+
+```typescript
+// For specific origins (credentials enabled)
+fetch('http://localhost:8080/api/tasks', {
+  method: 'GET',
+  credentials: 'include', // Include JWT cookies
+  headers: {
+    'Authorization': 'Bearer ' + token,
+    'Content-Type': 'application/json'
+  }
+})
+```
+
+### Axios Configuration
+
+```typescript
+import axios from 'axios';
+
+const api = axios.create({
+  baseURL: 'http://localhost:8080',
+  withCredentials: true, // Enable credentials
+  headers: {
+    'Content-Type': 'application/json'
+  }
+});
+
+// Add JWT token to requests
+api.interceptors.request.use(config => {
+  const token = localStorage.getItem('token');
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
+```
+
+### React Example
+
+```tsx
+useEffect(() => {
+  const fetchTasks = async () => {
+    try {
+      const response = await fetch('http://localhost:8080/api/tasks', {
+        credentials: 'include',
+        headers: {
+          'Authorization': `Bearer ${authToken}`
+        }
+      });
+      const data = await response.json();
+      setTasks(data);
+    } catch (error) {
+      console.error('CORS or network error:', error);
+    }
+  };
+  
+  fetchTasks();
+}, [authToken]);
+```
+
+## Testing CORS Configuration
+
+### Using curl
+
+```bash
+# Test preflight request
+curl -X OPTIONS http://localhost:8080/api/tasks \
+  -H "Origin: http://localhost:3000" \
+  -H "Access-Control-Request-Method: GET" \
+  -v
+
+# Expected headers in response:
+# Access-Control-Allow-Origin: http://localhost:3000
+# Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS
+# Access-Control-Allow-Credentials: true
+```
+
+### Browser DevTools
+
+<Steps>
+  <Step title="Open Network Tab">
+    Open browser DevTools (F12) and navigate to Network tab
+  </Step>
+  <Step title="Make API Request">
+    Trigger a request to your API from the frontend
+  </Step>
+  <Step title="Inspect Response Headers">
+    Check for `Access-Control-Allow-Origin` in response headers
+  </Step>
+  <Step title="Verify Preflight">
+    Look for OPTIONS requests before POST/PUT/DELETE requests
+  </Step>
+</Steps>
+
+<Info>
+The CORS filter is registered in `CorsConfig.kt:61-65` and integrates with Spring Security via `SecurityConfig.kt:19`.
+</Info>
+
+## Advanced Configuration
+
+### Multiple Environments
+
+Use different property files for each environment:
+
+<CodeGroup>
+
+```properties application-dev.properties
+app.cors.allowed-origins=http://localhost:3000,http://localhost:3001
+```
+
+```properties application-staging.properties
+app.cors.allowed-origins=https://staging.taskpro.com
+```
+
+```properties application-prod.properties
+app.cors.allowed-origins=https://app.taskpro.com,https://admin.taskpro.com
+```
+
+</CodeGroup>
+
+### Dynamic Origin Validation
+
+The current implementation in `CorsConfig.kt:22-24` parses comma-separated values. For dynamic origin validation, you can extend the configuration:
+
+```kotlin
+// Custom validation logic example (not in source)
+private fun isOriginAllowed(origin: String): Boolean {
+    return allowedOrigins.any { pattern ->
+        origin.matches(Regex(pattern))
+    }
+}
+```
+
+<Warning>
+The current implementation does not support regex patterns. Only exact matches or wildcard (`*`) are supported.
+</Warning>

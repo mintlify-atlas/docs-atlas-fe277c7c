@@ -1,0 +1,103 @@
+---
+title: List Tags
+description: Retrieve all tags for the authenticated user
+---
+
+## GET /api/tags
+
+Retrieves a list of all tags created by the authenticated user. This endpoint returns all tags that can be used to organize tasks, subtasks, and folders.
+
+<Note>
+  This endpoint requires JWT authentication. Include your access token in the `Authorization` header.
+</Note>
+
+### Query Parameters
+
+This endpoint does not accept any query parameters.
+
+### Response
+
+Returns an array of tag objects. Each tag contains:
+
+<ResponseField name="tagId" type="long">
+  The unique identifier of the tag.
+</ResponseField>
+
+<ResponseField name="tagName" type="string">
+  The name of the tag.
+</ResponseField>
+
+<ResponseField name="color" type="string">
+  The hex color code of the tag, or null if no color was set.
+</ResponseField>
+
+### Status Codes
+
+- `200 OK` - Tags successfully retrieved
+- `401 Unauthorized` - Missing or invalid authentication token
+
+### Example Request
+
+<CodeGroup>
+
+```bash curl
+curl -X GET https://api.taskpro.com/api/tags \
+  -H "Authorization: Bearer YOUR_ACCESS_TOKEN"
+```
+
+```javascript JavaScript
+const response = await fetch('https://api.taskpro.com/api/tags', {
+  method: 'GET',
+  headers: {
+    'Authorization': 'Bearer YOUR_ACCESS_TOKEN'
+  }
+});
+
+const tags = await response.json();
+```
+
+```python Python
+import requests
+
+response = requests.get(
+    'https://api.taskpro.com/api/tags',
+    headers={
+        'Authorization': 'Bearer YOUR_ACCESS_TOKEN'
+    }
+)
+
+tags = response.json()
+```
+
+</CodeGroup>
+
+### Example Response
+
+```json
+[
+  {
+    "tagId": 1,
+    "tagName": "Urgent",
+    "color": "#FF5733"
+  },
+  {
+    "tagId": 2,
+    "tagName": "Work",
+    "color": "#3498DB"
+  },
+  {
+    "tagId": 3,
+    "tagName": "Personal",
+    "color": "#2ECC71"
+  },
+  {
+    "tagId": 4,
+    "tagName": "Ideas",
+    "color": null
+  }
+]
+```
+
+<Tip>
+  Use this endpoint to populate tag selectors in your UI, allowing users to apply existing tags to their tasks and folders.
+</Tip>

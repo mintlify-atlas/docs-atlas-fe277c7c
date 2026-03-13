@@ -1,0 +1,83 @@
+---
+title: 'Delete Folder'
+description: 'Delete a folder permanently'
+api: 'DELETE /api/folders/{folderId}'
+---
+
+## Authentication
+
+This endpoint requires JWT authentication. Include your JWT token in the Authorization header.
+
+## Path Parameters
+
+<ParamField path="folderId" type="number" required>
+  The unique identifier of the folder to delete
+</ParamField>
+
+## Response
+
+Returns a 204 No Content status code on successful deletion with no response body.
+
+## Example Request
+
+<CodeGroup>
+
+```bash cURL
+curl -X DELETE https://api.taskpro.example/api/folders/123 \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN"
+```
+
+```javascript JavaScript
+const response = await fetch('https://api.taskpro.example/api/folders/123', {
+  method: 'DELETE',
+  headers: {
+    'Authorization': 'Bearer YOUR_JWT_TOKEN'
+  }
+});
+
+// Success: response.status === 204
+```
+
+```python Python
+import requests
+
+response = requests.delete(
+    'https://api.taskpro.example/api/folders/123',
+    headers={
+        'Authorization': 'Bearer YOUR_JWT_TOKEN'
+    }
+)
+
+# Success: response.status_code == 204
+```
+
+</CodeGroup>
+
+## Example Response
+
+<CodeGroup>
+
+```text 204 No Content
+No response body
+```
+
+```json 404 Not Found
+{
+  "detail": "Folder not found"
+}
+```
+
+```json 401 Unauthorized
+{
+  "error": "Unauthorized",
+  "message": "Invalid or missing JWT token"
+}
+```
+
+</CodeGroup>
+
+## Important Notes
+
+- Deleting a folder is permanent and cannot be undone
+- Consider archiving folders instead of deleting them by using the update endpoint with `isArchived: true`
+- Tasks within the folder may be affected depending on your application's cascade settings

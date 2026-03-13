@@ -1,0 +1,135 @@
+---
+title: Register User
+description: Create a new user account
+---
+
+## POST /api/auth/register
+
+Creates a new user account in the Task Pro system. After successful registration, the user can log in using their email and password.
+
+### Request Body
+
+<ParamField body="username" type="string" required>
+  The username for the new account. Must be unique across the system.
+</ParamField>
+
+<ParamField body="email" type="string" required>
+  The email address for the new account. Must be unique and will be used for login.
+</ParamField>
+
+<ParamField body="password" type="string" required>
+  The password for the new account. Should be stored securely.
+</ParamField>
+
+<ParamField body="fullName" type="string">
+  The full name of the user. This field is optional.
+</ParamField>
+
+### Response
+
+<ResponseField name="user_id" type="long">
+  The unique identifier assigned to the newly created user.
+</ResponseField>
+
+<ResponseField name="username" type="string">
+  The username of the newly created user.
+</ResponseField>
+
+<ResponseField name="email" type="string">
+  The email address of the newly created user.
+</ResponseField>
+
+<ResponseField name="full_name" type="string">
+  The full name of the user, or null if not provided.
+</ResponseField>
+
+<ResponseField name="avatar_url" type="string">
+  The avatar URL for the user, initially null.
+</ResponseField>
+
+<ResponseField name="is_active" type="boolean">
+  Whether the user account is active.
+</ResponseField>
+
+<ResponseField name="email_verified" type="boolean">
+  Whether the user's email has been verified.
+</ResponseField>
+
+<ResponseField name="created_at" type="datetime">
+  The timestamp when the user account was created.
+</ResponseField>
+
+### Status Codes
+
+- `201 Created` - User account successfully created
+- `400 Bad Request` - Invalid input data or validation errors
+- `409 Conflict` - Username or email already exists
+
+### Example Request
+
+<CodeGroup>
+
+```bash curl
+curl -X POST https://api.taskpro.com/api/auth/register \
+  -H "Content-Type: application/json" \
+  -d '{
+    "username": "johndoe",
+    "email": "john.doe@example.com",
+    "password": "SecurePassword123!",
+    "fullName": "John Doe"
+  }'
+```
+
+```javascript JavaScript
+const response = await fetch('https://api.taskpro.com/api/auth/register', {
+  method: 'POST',
+  headers: {
+    'Content-Type': 'application/json',
+  },
+  body: JSON.stringify({
+    username: 'johndoe',
+    email: 'john.doe@example.com',
+    password: 'SecurePassword123!',
+    fullName: 'John Doe'
+  })
+});
+
+const data = await response.json();
+```
+
+```python Python
+import requests
+
+response = requests.post(
+    'https://api.taskpro.com/api/auth/register',
+    json={
+        'username': 'johndoe',
+        'email': 'john.doe@example.com',
+        'password': 'SecurePassword123!',
+        'fullName': 'John Doe'
+    }
+)
+
+data = response.json()
+```
+
+</CodeGroup>
+
+### Example Response
+
+```json
+{
+  "user_id": 1,
+  "username": "johndoe",
+  "email": "john.doe@example.com",
+  "full_name": "John Doe",
+  "avatar_url": null,
+  "is_active": true,
+  "email_verified": false,
+  "created_at": "2026-03-13T10:30:00"
+}
+```
+
+<Note>
+  After registering, users must log in using the `/api/auth/login` endpoint to receive an access token.
+</Note>

@@ -1,0 +1,449 @@
+---
+title: 'Security'
+description: 'Understanding authentication, authorization, and security best practices in Task Pro API'
+---
+
+## Security Architecture
+
+Task Pro API implements a JWT-based authentication system with Spring Security. The security architecture consists of three main components:
+
+1. **JWT Authentication Filter** (`JwtAuthFilter.kt`) - Validates bearer tokens
+2. **Security Configuration** (`SecurityConfig.kt`) - Defines endpoint protection
+3. **Password Handling** (`AuthService.kt`) - Manages user credentials
+
+## JWT Authentication Flow
+
+### How JWT Tokens Work
+
+<Steps>
+  <Step title="User Login">
+    User sends credentials to `/api/auth/login`
+  </Step>
+  <Step title="Token Generation">
+    Server validates credentials and generates JWT token (see `AuthService.kt:52-56`)
+  </Step>
+  <Step title="Client Storage">
+    Client stores token (localStorage, sessionStorage, or memory)
+  </Step>
+  <Step title="Authenticated Requests">
+    Client includes token in Authorization header: `Bearer <token>`
+  </Step>
+  <Step title="Token Validation">
+    `JwtAuthFilter` validates token and extracts user ID (see `JwtAuthFilter.kt:18-34`)
+  </Step>
+</Steps>
+
+### JWT Filter Implementation
+
+The JWT authentication filter runs on every request and validates bearer tokens:
+
+```kotlin JwtAuthFilter.kt
+@Component
+class JwtAuthFilter : OncePerRequestFilter() {
+    private val log = LoggerFactory.getLogger(JwtAuthFilter::class.java)
+    private val secret = System.getenv("SECRET_KEY") ?: "dev-secret"
+    private val algorithm = Algorithm.HMAC256(secret)
+
+    override fun doFilterInternal(
+        request: HttpServletRequest, 
+        response: HttpServletResponse, 
+        filterChain: FilterChain
+    ) {
+        val auth = request.getHeader("Authorization")
+        if (!auth.isNullOrBlank() && auth.startsWith("Bearer ")) {
+            val token = auth.substringAfter("Bearer ").trim()
+            try {
+                val decoded = JWT.require(algorithm).build().verify(token)
+                val sub = decoded.subject
+                if (!sub.isNullOrBlank()) {
+                    // Store user id as request attribute for controllers
+                    request.setAttribute("current_user_id", sub.toLong())
+                }
+            } catch (ex: Exception) {
+                log.debug("Invalid token: ${ex.message}")
+            }
+        }
+        filterChain.doFilter(request, response)
+    }
+}
+```
+
+<Info>
+The filter is added before `UsernamePasswordAuthenticationFilter` in the security chain (see `SecurityConfig.kt:30`).
+</Info>
+
+### Token Generation
+
+Tokens are generated during login with the user ID as the subject:
+
+```kotlin AuthService.kt
+fun login(email: String, password: String): TokenDto {
+    val user = userRepository.findByEmail(email) 
+        ?: throw IllegalArgumentException("Invalid credentials")
+    
+    if (!passwordEncoder.matches(password, user.passwordHash ?: "")) {
+        throw IllegalArgumentException("Invalid credentials")
+    }
+    
+    val token = JWT.create()
+        .withSubject(user.userId.toString())
+        .withIssuedAt(Instant.now())
+        .sign(algorithm)
+    
+    return TokenDto(accessToken = token)
+}
+```
+
+<Warning>
+Tokens currently do not have expiration times. Consider adding `.withExpiresAt()` for production use.
+</Warning>
+
+## Public vs Protected Endpoints
+
+### Endpoint Access Control
+
+The security configuration in `SecurityConfig.kt:21-24` defines which endpoints require authentication:
+
+```kotlin SecurityConfig.kt
+http.authorizeHttpRequests { auth ->
+    // Allow public endpoints and health checks
+    auth.requestMatchers("/api/**", "/actuator/health", "/actuator/info")
+        .permitAll()
+        .anyRequest().authenticated()
+}
+```
+
+### Public Endpoints (No Token Required)
+
+All `/api/**` endpoints are technically permit-all at the Spring Security level, but controllers perform manual authentication checks:
+
+- `POST /api/auth/register` - User registration
+- `POST /api/auth/login` - User login  
+- `GET /api/ping` - Health check (see `PingController.kt:10-11`)
+- `GET /actuator/health` - Spring Boot health endpoint
+- `GET /actuator/info` - Application info
+
+### Protected Endpoints (Token Required)
+
+Controllers manually check for `current_user_id` attribute set by `JwtAuthFilter`:
+
+```kotlin TaskController.kt
+@PostMapping
+fun createTask(
+    request: HttpServletRequest, 
+    @RequestBody dto: TaskCreateDto
+): ResponseEntity<TaskResponseDto> {
+    val userId = request.getAttribute("current_user_id") as? Long 
+        ?: return ResponseEntity.status(401).build()
+    
+    val created = taskService.createTask(dto, userId)
+    return ResponseEntity.status(201).body(created)
+}
+```
+
+**Protected endpoints pattern**:
+- `GET /api/auth/me` - Get current user profile
+- `POST /api/tasks` - Create task
+- `GET /api/tasks` - List tasks
+- `GET /api/tasks/{taskId}` - Get specific task
+- `PUT /api/tasks/{taskId}` - Update task
+- `DELETE /api/tasks/{taskId}` - Delete task
+- All `/api/folders/**` endpoints
+- All `/api/tags/**` endpoints
+- All `/api/subtasks/**` endpoints
+
+<Note>
+The API uses a hybrid security model: Spring Security permits all `/api/**` requests, but controllers manually enforce authentication by checking for `current_user_id`. This allows for flexible 401 responses.
+</Note>
+
+## Password Security
+
+### BCrypt Hashing
+
+Passwords are hashed using BCrypt with Spring Security's `BCryptPasswordEncoder` (see `AuthService.kt:20`):
+
+```kotlin AuthService.kt
+private val passwordEncoder = BCryptPasswordEncoder()
+
+fun register(dto: UserCreateDto): UserResponseDto {
+    val hashed = passwordEncoder.encode(dto.password)
+    val user = User(
+        username = dto.username,
+        email = dto.email,
+        passwordHash = hashed,
+        fullName = dto.fullName,
+        createdAt = LocalDateTime.now()
+    )
+    val saved = userRepository.save(user)
+    // ...
+}
+```
+
+### Password Verification
+
+Password matching is done securely using BCrypt's constant-time comparison (see `AuthService.kt:49`):
+
+```kotlin
+if (!passwordEncoder.matches(password, user.passwordHash ?: "")) {
+    throw IllegalArgumentException("Invalid credentials")
+}
+```
+
+### Best Practices
+
+<AccordionGroup>
+  <Accordion title="Password Requirements">
+    Implement password strength validation in your DTOs:
+    
+    ```kotlin
+    data class UserCreateDto(
+        val email: String,
+        @field:Size(min = 8, message = "Password must be at least 8 characters")
+        val password: String,
+        val username: String,
+        val fullName: String?
+    )
+    ```
+  </Accordion>
+
+  <Accordion title="Storing Passwords">
+    **Never** store plain-text passwords:
+    - ✅ Store: `passwordHash` field with BCrypt hash
+    - ❌ Never store: plain password or reversible encryption
+    - ✅ The User model only contains `passwordHash`, never `password`
+  </Accordion>
+
+  <Accordion title="Password Reset">
+    Implement password reset with time-limited tokens:
+    
+    ```kotlin
+    // Example: Generate reset token
+    val resetToken = JWT.create()
+        .withSubject(user.userId.toString())
+        .withClaim("type", "password_reset")
+        .withExpiresAt(Instant.now().plusSeconds(3600)) // 1 hour
+        .sign(algorithm)
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Environment Variables
+
+### SECRET_KEY Configuration
+
+The JWT secret is read from environment variables in both `JwtAuthFilter.kt:15` and `AuthService.kt:22`:
+
+```bash
+export SECRET_KEY="your-secure-secret-key-here"
+```
+
+<Warning>
+**Critical Security Issue**: The default `dev-secret` should NEVER be used in production. Always set a strong `SECRET_KEY` environment variable.
+</Warning>
+
+### Generating Secure Secrets
+
+Generate a cryptographically secure secret:
+
+<CodeGroup>
+
+```bash OpenSSL
+openssl rand -base64 64
+```
+
+```bash Node.js
+node -e "console.log(require('crypto').randomBytes(64).toString('base64'))"
+```
+
+```python Python
+python3 -c "import secrets; print(secrets.token_urlsafe(64))"
+```
+
+</CodeGroup>
+
+### Production Configuration
+
+```bash Production .env
+SECRET_KEY=xK9mP2vN8qR5wE7tY3uI6oP0aS4dF7gH9jK2lZ5xC8vB1nM4qW6eR9tY2uI5oP8aS
+APP_CORS_ALLOWED_ORIGINS=https://app.taskpro.com
+SPRING_PROFILES_ACTIVE=prod
+```
+
+## Common Security Pitfalls
+
+### 1. Token Validation Errors
+
+**Symptom**: Valid tokens return 401 Unauthorized
+
+**Causes**:
+- `SECRET_KEY` mismatch between environments
+- Token generated with different secret than validator uses
+- Malformed Authorization header
+
+**Solutions**:
+```bash
+# Verify environment variable is set
+echo $SECRET_KEY
+
+# Check Authorization header format
+# ✅ Correct: "Bearer eyJhbGc..."
+# ❌ Wrong: "Bearer: eyJhbGc..."
+# ❌ Wrong: "eyJhbGc..." (missing "Bearer ")
+```
+
+### 2. Missing current_user_id
+
+**Symptom**: Protected endpoints always return 401
+
+**Debug Steps**:
+1. Check `JwtAuthFilter` logs for token validation errors
+2. Verify token is sent in `Authorization` header
+3. Confirm filter is registered in security chain (`SecurityConfig.kt:30`)
+
+```kotlin
+// Controllers check for this attribute (TaskController.kt:18)
+val userId = request.getAttribute("current_user_id") as? Long 
+    ?: return ResponseEntity.status(401).build()
+```
+
+### 3. CORS + Authentication Issues
+
+**Problem**: Preflight requests fail with 401
+
+**Solution**: Ensure OPTIONS requests bypass authentication (already configured in `SecurityConfig.kt:23` as part of `/api/**`)
+
+### 4. Password Timing Attacks
+
+**Current Implementation**: Uses BCrypt's constant-time comparison (`AuthService.kt:49`)
+
+**Best Practice**: Always use `passwordEncoder.matches()` instead of comparing hashes directly
+
+### 5. Token Expiration
+
+<Warning>
+Current implementation does not set token expiration. Add expiration for production:
+
+```kotlin
+val token = JWT.create()
+    .withSubject(user.userId.toString())
+    .withIssuedAt(Instant.now())
+    .withExpiresAt(Instant.now().plusSeconds(86400)) // 24 hours
+    .sign(algorithm)
+```
+</Warning>
+
+## Testing Authentication
+
+### Register a User
+
+```bash
+curl -X POST http://localhost:8080/api/auth/register \
+  -H "Content-Type: application/json" \
+  -d '{
+    "email": "user@example.com",
+    "password": "securepass123",
+    "username": "testuser",
+    "fullName": "Test User"
+  }'
+```
+
+### Login and Get Token
+
+```bash
+curl -X POST http://localhost:8080/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{
+    "email": "user@example.com",
+    "password": "securepass123"
+  }'
+
+# Response:
+# {
+#   "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+# }
+```
+
+### Access Protected Endpoint
+
+```bash
+TOKEN="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+
+curl -X GET http://localhost:8080/api/auth/me \
+  -H "Authorization: Bearer $TOKEN"
+
+# Success Response:
+# {
+#   "user_id": 1,
+#   "username": "testuser",
+#   "email": "user@example.com",
+#   ...
+# }
+```
+
+### Test Unauthorized Access
+
+```bash
+# Without token
+curl -X GET http://localhost:8080/api/tasks -v
+
+# Response: 401 (empty body)
+```
+
+## Security Checklist
+
+Before deploying to production, verify:
+
+- [ ] `SECRET_KEY` environment variable set to cryptographically strong value
+- [ ] Token expiration implemented (not in current version)
+- [ ] HTTPS enforced for all API endpoints
+- [ ] CORS configured with specific origins (not wildcard)
+- [ ] Password requirements enforced (min length, complexity)
+- [ ] Rate limiting implemented (not in current version)
+- [ ] SQL injection prevented (use JPA/Hibernate, avoid raw SQL)
+- [ ] Input validation on all DTOs
+- [ ] Security headers configured (CSP, X-Frame-Options, etc.)
+- [ ] Actuator endpoints secured or disabled in production
+- [ ] Database credentials stored securely
+- [ ] Logging doesn't include sensitive data
+
+<Info>
+The security configuration disables CSRF protection (`SecurityConfig.kt:20`) which is appropriate for stateless JWT authentication. Enable CSRF if using session-based auth.
+</Info>
+
+## Advanced Topics
+
+### Refresh Tokens
+
+Current implementation uses only access tokens. Consider implementing refresh tokens:
+
+```kotlin
+data class TokenDto(
+    val accessToken: String,
+    val refreshToken: String? = null,
+    val expiresIn: Long? = null
+)
+```
+
+### Role-Based Access Control (RBAC)
+
+Extend the User model and add role checks:
+
+```kotlin
+@PreAuthorize("hasRole('ADMIN')")
+@DeleteMapping("/users/{userId}")
+fun deleteUser(@PathVariable userId: Long) { ... }
+```
+
+### Multi-Factor Authentication (MFA)
+
+Add TOTP support for enhanced security:
+
+```kotlin
+// Store TOTP secret in User model
+var totpSecret: String? = null
+var mfaEnabled: Boolean = false
+```
+
+<Note>
+See `SecurityConfig.kt:12` for `@EnableMethodSecurity` annotation which enables method-level security annotations.
+</Note>

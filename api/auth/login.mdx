@@ -1,0 +1,105 @@
+---
+title: Login
+description: Authenticate a user and receive an access token
+---
+
+## POST /api/auth/login
+
+Authenticates a user with their email and password, returning a JWT access token that can be used to authenticate subsequent API requests.
+
+### Request Body
+
+<ParamField body="email" type="string" required>
+  The email address associated with the user account.
+</ParamField>
+
+<ParamField body="password" type="string" required>
+  The password for the user account.
+</ParamField>
+
+### Response
+
+<ResponseField name="accessToken" type="string">
+  The JWT access token to be used for authenticating API requests. Include this token in the `Authorization` header as `Bearer <token>`.
+</ResponseField>
+
+<ResponseField name="tokenType" type="string">
+  The type of token returned. Always set to "bearer".
+</ResponseField>
+
+### Status Codes
+
+- `200 OK` - Authentication successful, token returned
+- `401 Unauthorized` - Invalid email or password
+- `400 Bad Request` - Missing or invalid request body
+
+### Example Request
+
+<CodeGroup>
+
+```bash curl
+curl -X POST https://api.taskpro.com/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{
+    "email": "john.doe@example.com",
+    "password": "SecurePassword123!"
+  }'
+```
+
+```javascript JavaScript
+const response = await fetch('https://api.taskpro.com/api/auth/login', {
+  method: 'POST',
+  headers: {
+    'Content-Type': 'application/json',
+  },
+  body: JSON.stringify({
+    email: 'john.doe@example.com',
+    password: 'SecurePassword123!'
+  })
+});
+
+const data = await response.json();
+const token = data.accessToken;
+```
+
+```python Python
+import requests
+
+response = requests.post(
+    'https://api.taskpro.com/api/auth/login',
+    json={
+        'email': 'john.doe@example.com',
+        'password': 'SecurePassword123!'
+    }
+)
+
+data = response.json()
+token = data['accessToken']
+```
+
+</CodeGroup>
+
+### Example Response
+
+```json
+{
+  "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxIiwiZW1haWwiOiJqb2huLmRvZUBleGFtcGxlLmNvbSIsImlhdCI6MTcxMDMyNDYwMCwiZXhwIjoxNzEwNDExMDAwfQ.8f7Kn_3M9xYzJ2pQ4rT5wV6uL1oI9hG3fE2dC7bA6sK",
+  "tokenType": "bearer"
+}
+```
+
+### Using the Access Token
+
+Once you receive the access token, include it in the `Authorization` header of subsequent requests:
+
+```bash
+Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+```
+
+<Warning>
+  Store the access token securely and never expose it in client-side code or version control. Tokens should be treated as sensitive credentials.
+</Warning>
+
+<Note>
+  If authentication fails, verify that the email and password are correct and that the user account exists and is active.
+</Note>

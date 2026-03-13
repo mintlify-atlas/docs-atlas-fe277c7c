@@ -1,0 +1,205 @@
+---
+title: Deployment Overview
+description: Learn how to deploy Task Pro API to production environments
+---
+
+## Introduction
+
+Task Pro API is a Spring Boot + Kotlin REST API designed for flexible deployment across multiple platforms. This guide covers deployment options, prerequisites, and best practices for running the API in production.
+
+## Deployment Options
+
+<CardGroup cols={3}>
+  <Card title="Docker" icon="docker" href="/deployment/docker">
+    Deploy using Docker and Docker Compose with multi-stage builds
+  </Card>
+  <Card title="VPS" icon="server">
+    Deploy to any VPS using containerized deployment
+  </Card>
+  <Card title="Easypanel" icon="cloud">
+    One-click deployment to Easypanel with automatic orchestration
+  </Card>
+</CardGroup>
+
+## Architecture
+
+Task Pro API follows a modern containerized architecture:
+
+```
+┌─────────────────┐
+│   Load Balancer │
+│   (Optional)    │
+└────────┬────────┘
+         │
+┌────────┴────────┐
+│  Task Pro API   │
+│  (Spring Boot)  │
+│  Port: 8080     │
+└────────┬────────┘
+         │
+┌────────┴────────┐
+│   PostgreSQL    │
+│   Port: 5432    │
+│   (v15)         │
+└─────────────────┘
+```
+
+**Components:**
+- **Application Container**: Spring Boot app running on JRE 17 (eclipse-temurin)
+- **Database**: PostgreSQL 15 with persistent volume storage
+- **Reverse Proxy**: Optional (NGINX, Caddy, or platform-provided)
+
+## Prerequisites
+
+Before deploying, ensure you have:
+
+<AccordionGroup>
+  <Accordion title="Required Software">
+    - Docker 20.10+ and Docker Compose 3.8+
+    - PostgreSQL 15 (or use containerized version)
+    - Git for cloning the repository
+  </Accordion>
+
+  <Accordion title="System Requirements">
+    - **CPU**: 1 core minimum (2+ cores recommended)
+    - **RAM**: 512MB minimum (1GB+ recommended)
+    - **Storage**: 2GB minimum for application and database
+    - **OS**: Linux, macOS, or Windows with WSL2
+  </Accordion>
+
+  <Accordion title="Network Requirements">
+    - Port 8080 available for the API
+    - Port 5432 available for PostgreSQL (if not using internal networking)
+    - Outbound internet access for pulling Docker images
+  </Accordion>
+
+  <Accordion title="Environment Configuration">
+    - Database credentials ready
+    - CORS origins defined for your frontend
+    - Environment variables prepared
+  </Accordion>
+</AccordionGroup>
+
+## Quick Deployment Checklist
+
+<Steps>
+  <Step title="Clone the Repository">
+    ```bash
+    git clone <your-repo-url>
+    cd task-pro-api
+    ```
+  </Step>
+
+  <Step title="Configure Environment Variables">
+    Create a `.env` file with required variables:
+    ```bash
+    SPRING_PROFILES_ACTIVE=prod
+    SPRING_DATASOURCE_URL=jdbc:postgresql://db:5432/task_pro_db
+    SPRING_DATASOURCE_USERNAME=task_pro_user
+    SPRING_DATASOURCE_PASSWORD=your_secure_password
+    APP_CORS_ALLOWED_ORIGINS=https://your-frontend.com
+    ```
+    See [Environment Variables](/deployment/environment-variables) for all options.
+  </Step>
+
+  <Step title="Start Database">
+    ```bash
+    docker compose -f docker-compose.postgres.yml up -d
+    ```
+    See [Database Setup](/deployment/database-setup) for details.
+  </Step>
+
+  <Step title="Build and Run the Application">
+    ```bash
+    docker compose -f docker-compose.easypanel.yml up -d
+    ```
+    See [Docker Deployment](/deployment/docker) for comprehensive instructions.
+  </Step>
+
+  <Step title="Verify Deployment">
+    Check the health endpoint:
+    ```bash
+    curl http://localhost:8080/actuator/health
+    ```
+    Expected response:
+    ```json
+    {"status":"UP"}
+    ```
+  </Step>
+</Steps>
+
+## Deployment Profiles
+
+Task Pro API supports different Spring profiles for various environments:
+
+| Profile | Use Case | DDL Auto | SQL Logging |
+|---------|----------|----------|-------------|
+| `dev` | Development | `update` | Enabled |
+| `prod` | Production | `validate` | Disabled |
+
+<Note>
+Set the profile using `SPRING_PROFILES_ACTIVE` environment variable. Production deployments should always use `prod` profile.
+</Note>
+
+## Security Considerations
+
+<Warning>
+Never commit credentials to your repository. Always use environment variables or secrets management tools.
+</Warning>
+
+Essential security practices:
+
+1. **Database Credentials**: Use strong passwords and store in environment variables
+2. **CORS Configuration**: Limit `APP_CORS_ALLOWED_ORIGINS` to specific domains (avoid `*` in production)
+3. **DDL Auto**: Use `validate` in production to prevent schema changes
+4. **HTTPS**: Deploy behind a reverse proxy with SSL/TLS termination
+5. **Secrets Management**: Use platform-provided secrets (Easypanel, Docker secrets, etc.)
+
+## Health Monitoring
+
+The API exposes health check endpoints via Spring Boot Actuator:
+
+- **Health**: `GET /actuator/health` - Returns service status
+- **Info**: `GET /actuator/info` - Returns application information
+
+Configure your load balancer or orchestrator to monitor these endpoints.
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Docker Setup" icon="docker" href="/deployment/docker">
+    Learn about multi-stage builds and Docker Compose configuration
+  </Card>
+  <Card title="Environment Variables" icon="gear" href="/deployment/environment-variables">
+    Configure all application settings
+  </Card>
+  <Card title="Database Setup" icon="database" href="/deployment/database-setup">
+    Set up PostgreSQL and understand the schema
+  </Card>
+</CardGroup>
+
+## Common Deployment Paths
+
+### Local Development
+```bash
+./gradlew bootRun -Dspring.profiles.active=dev
+```
+
+### Docker Compose (Development)
+```bash
+docker compose -f docker-compose.postgres.yml up -d
+./gradlew bootRun
+```
+
+### Docker Compose (Production)
+```bash
+docker compose -f docker-compose.easypanel.yml up -d
+```
+
+### Easypanel Deployment
+1. Build and push image to registry
+2. Create app in Easypanel from Docker image
+3. Configure environment variables
+4. Add health check endpoint
+
+See individual deployment guides for detailed instructions.

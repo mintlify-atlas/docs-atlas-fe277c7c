@@ -1,0 +1,712 @@
+---
+title: Database Setup
+description: Configure PostgreSQL database for Task Pro API
+---
+
+## Overview
+
+Task Pro API uses PostgreSQL 15 as its primary database. This guide covers database setup, schema overview, migration strategies, and backup recommendations.
+
+## PostgreSQL Setup
+
+### Using Docker Compose (Recommended)
+
+The easiest way to set up PostgreSQL is using the provided Docker Compose configuration.
+
+<Steps>
+  <Step title="Start PostgreSQL Container">
+    ```bash
+    docker compose -f docker-compose.postgres.yml up -d
+    ```
+    
+    This creates:
+    - PostgreSQL 15 container
+    - Database: `task_pro_db`
+    - User: `task_pro_user`
+    - Persistent volume: `db-data`
+  </Step>
+
+  <Step title="Verify Database is Running">
+    ```bash
+    docker compose -f docker-compose.postgres.yml ps
+    ```
+    
+    Expected output:
+    ```
+    NAME                IMAGE         STATUS
+    postgres-db-1       postgres:15   Up
+    ```
+  </Step>
+
+  <Step title="Test Connection">
+    ```bash
+    docker compose -f docker-compose.postgres.yml exec db psql -U task_pro_user -d task_pro_db -c "SELECT version();"
+    ```
+  </Step>
+</Steps>
+
+### Manual PostgreSQL Installation
+
+If you prefer to install PostgreSQL directly:
+
+<CodeGroup>
+
+```bash Ubuntu/Debian
+# Install PostgreSQL 15
+sudo apt update
+sudo apt install postgresql-15 postgresql-contrib
+
+# Start PostgreSQL service
+sudo systemctl start postgresql
+sudo systemctl enable postgresql
+```
+
+```bash macOS
+# Install using Homebrew
+brew install postgresql@15
+
+# Start PostgreSQL
+brew services start postgresql@15
+```
+
+```bash Windows
+# Download and install from:
+# https://www.postgresql.org/download/windows/
+
+# Or use Chocolatey:
+choco install postgresql15
+```
+
+</CodeGroup>
+
+### Manual Database Creation
+
+<Steps>
+  <Step title="Connect to PostgreSQL">
+    ```bash
+    sudo -u postgres psql
+    ```
+  </Step>
+
+  <Step title="Create Database and User">
+    ```sql
+    CREATE DATABASE task_pro_db;
+    CREATE USER task_pro_user WITH PASSWORD 'task_pro_pass';
+    GRANT ALL PRIVILEGES ON DATABASE task_pro_db TO task_pro_user;
+    
+    -- PostgreSQL 15+ requires additional grants
+    \c task_pro_db
+    GRANT ALL ON SCHEMA public TO task_pro_user;
+    ```
+  </Step>
+
+  <Step title="Verify">
+    ```bash
+    psql -h localhost -U task_pro_user -d task_pro_db -c "\dt"
+    ```
+  </Step>
+</Steps>
+
+## Database Schema Overview
+
+Task Pro API uses JPA/Hibernate to manage the database schema. The schema is automatically created based on entity models.
+
+### Entity Models
+
+The application defines the following main entities:
+
+#### Users Table
+
+**File**: `src/main/kotlin/com/expozcode/task_pro_api/model/User.kt`
+
+```kotlin
+@Entity
+@Table(name = "users")
+data class User(
+    @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "user_id")
+    val userId: Long? = null,
+    
+    @Column(length = 50, nullable = false, unique = true)
+    var username: String,
+    
+    @Column(length = 255, nullable = false, unique = true)
+    var email: String,
+    
+    @Column(name = "password_hash", length = 255)
+    var passwordHash: String? = null,
+    
+    @Column(name = "full_name", length = 100)
+    var fullName: String? = null,
+    
+    @Column(name = "avatar_url", length = 500)
+    var avatarUrl: String? = null,
+    
+    @Column(name = "is_active")
+    var isActive: Boolean = true,
+    
+    @Column(name = "email_verified")
+    var emailVerified: Boolean = false,
+    
+    @Column(name = "created_at")
+    var createdAt: LocalDateTime? = null,
+    
+    @Column(name = "updated_at")
+    var updatedAt: LocalDateTime? = null,
+    
+    @Column(name = "last_login_at")
+    var lastLoginAt: LocalDateTime? = null
+)
+```
+
+**Schema:**
+| Column | Type | Constraints |
+|--------|------|-------------|
+| user_id | BIGINT | PRIMARY KEY, AUTO_INCREMENT |
+| username | VARCHAR(50) | NOT NULL, UNIQUE |
+| email | VARCHAR(255) | NOT NULL, UNIQUE |
+| password_hash | VARCHAR(255) | NULL |
+| full_name | VARCHAR(100) | NULL |
+| avatar_url | VARCHAR(500) | NULL |
+| is_active | BOOLEAN | DEFAULT true |
+| email_verified | BOOLEAN | DEFAULT false |
+| created_at | TIMESTAMP | NULL |
+| updated_at | TIMESTAMP | NULL |
+| last_login_at | TIMESTAMP | NULL |
+
+#### Tasks Table
+
+**File**: `src/main/kotlin/com/expozcode/task_pro_api/model/Task.kt`
+
+```kotlin
+@Entity
+@Table(name = "tasks")
+data class Task(
+    @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "task_id")
+    val taskId: Long? = null,
+    
+    @Column(name = "user_id", nullable = false)
+    var userId: Long,
+    
+    @Column(name = "folder_id")
+    var folderId: Long? = null,
+    
+    @Column(length = 255, nullable = false)
+    var title: String,
+    
+    @Column(columnDefinition = "text")
+    var description: String? = null,
+    
+    @Column(name = "duration_tag_id")
+    var durationTagId: Int? = null,
+    
+    @Column(name = "priority")
+    var priority: Int = 0,
+    
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", length = 20)
+    var status: Status = Status.PENDING,
+    
+    @Column(name = "due_date")
+    var dueDate: LocalDate? = null,
+    
+    @Column(name = "due_time")
+    var dueTime: LocalTime? = null,
+    
+    @Column(name = "completed_at")
+    var completedAt: LocalDateTime? = null,
+    
+    @Column(name = "display_order")
+    var displayOrder: Int = 0,
+    
+    @Column(name = "is_archived")
+    var isArchived: Boolean = false,
+    
+    @Column(name = "created_at")
+    var createdAt: LocalDateTime? = null,
+    
+    @Column(name = "updated_at")
+    var updatedAt: LocalDateTime? = null
+)
+```
+
+**Schema:**
+| Column | Type | Constraints |
+|--------|------|-------------|
+| task_id | BIGINT | PRIMARY KEY, AUTO_INCREMENT |
+| user_id | BIGINT | NOT NULL, FOREIGN KEY → users(user_id) |
+| folder_id | BIGINT | NULL, FOREIGN KEY → folders(folder_id) |
+| title | VARCHAR(255) | NOT NULL |
+| description | TEXT | NULL |
+| duration_tag_id | INTEGER | NULL |
+| priority | INTEGER | DEFAULT 0 |
+| status | VARCHAR(20) | DEFAULT 'PENDING' |
+| due_date | DATE | NULL |
+| due_time | TIME | NULL |
+| completed_at | TIMESTAMP | NULL |
+| display_order | INTEGER | DEFAULT 0 |
+| is_archived | BOOLEAN | DEFAULT false |
+| created_at | TIMESTAMP | NULL |
+| updated_at | TIMESTAMP | NULL |
+
+#### Tags Table
+
+**File**: `src/main/kotlin/com/expozcode/task_pro_api/model/Tag.kt`
+
+**Schema:**
+| Column | Type | Constraints |
+|--------|------|-------------|
+| tag_id | BIGINT | PRIMARY KEY, AUTO_INCREMENT |
+| user_id | BIGINT | NOT NULL, FOREIGN KEY → users(user_id) |
+| tag_name | VARCHAR(100) | NOT NULL |
+| color | VARCHAR(7) | NULL (hex color code) |
+| created_at | TIMESTAMP | NULL |
+| updated_at | TIMESTAMP | NULL |
+
+#### Relationships
+
+The schema includes several many-to-many relationships managed through join tables:
+
+**task_tags** (Tasks ↔ Tags)
+| Column | Type | Constraints |
+|--------|------|-------------|
+| task_id | BIGINT | FOREIGN KEY → tasks(task_id) |
+| tag_id | BIGINT | FOREIGN KEY → tags(tag_id) |
+
+**Additional entities:**
+- **Folders**: Organize tasks into folders
+- **Subtasks**: Break down tasks into smaller steps
+- **Status**: Enum for task status (PENDING, IN_PROGRESS, COMPLETED)
+
+### Schema Diagram
+
+```
+┌─────────────┐
+│    users    │
+└──────┬──────┘
+       │
+       │ 1:N
+       │
+┌──────┴──────┐         ┌──────────────┐
+│    tasks    │ N:M ────│  task_tags   │
+└──────┬──────┘         └──────┬───────┘
+       │                       │
+       │ 1:N                   │ N:1
+       │                       │
+┌──────┴──────┐         ┌──────┴──────┐
+│  subtasks   │         │    tags     │
+└─────────────┘         └─────────────┘
+       │
+       │
+┌──────┴──────┐
+│   folders   │
+└─────────────┘
+```
+
+## Migration Strategies
+
+### Development Mode (ddl-auto=update)
+
+In development, Hibernate automatically updates the schema:
+
+```properties
+# application-dev.properties
+spring.jpa.hibernate.ddl-auto=update
+```
+
+**Behavior:**
+- Creates missing tables automatically
+- Adds new columns automatically
+- Never drops columns or tables
+- Suitable for rapid development
+
+<Warning>
+Never use `update` mode in production. It can lead to data inconsistencies.
+</Warning>
+
+### Production Mode (ddl-auto=validate)
+
+In production, Hibernate only validates the schema:
+
+```properties
+# application-prod.properties
+spring.jpa.hibernate.ddl-auto=validate
+```
+
+**Behavior:**
+- Validates entities match database schema
+- Throws exception if schema doesn't match
+- Never modifies the database
+- Recommended for production
+
+### Using Flyway (Recommended for Production)
+
+For production environments, use Flyway for database migrations:
+
+<Steps>
+  <Step title="Add Flyway Dependency">
+    ```kotlin
+    // build.gradle.kts
+    dependencies {
+        implementation("org.flywaydb:flyway-core")
+        implementation("org.flywaydb:flyway-database-postgresql")
+    }
+    ```
+  </Step>
+
+  <Step title="Configure Flyway">
+    ```properties
+    # application-prod.properties
+    spring.flyway.enabled=true
+    spring.flyway.locations=classpath:db/migration
+    spring.jpa.hibernate.ddl-auto=validate
+    ```
+  </Step>
+
+  <Step title="Create Migration Scripts">
+    Create files in `src/main/resources/db/migration/`:
+    ```sql
+    -- V1__initial_schema.sql
+    CREATE TABLE users (
+        user_id BIGSERIAL PRIMARY KEY,
+        username VARCHAR(50) NOT NULL UNIQUE,
+        email VARCHAR(255) NOT NULL UNIQUE,
+        -- ... other columns
+    );
+    
+    CREATE TABLE tasks (
+        task_id BIGSERIAL PRIMARY KEY,
+        user_id BIGINT NOT NULL REFERENCES users(user_id),
+        -- ... other columns
+    );
+    ```
+  </Step>
+
+  <Step title="Apply Migrations">
+    Migrations run automatically on application startup.
+  </Step>
+</Steps>
+
+## Connection String Format
+
+### JDBC URL Structure
+
+```
+jdbc:postgresql://<host>:<port>/<database>?<parameters>
+```
+
+### Examples
+
+<CodeGroup>
+
+```bash Local Development
+SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/task_pro_db
+```
+
+```bash Docker Compose
+# Use service name as host
+SPRING_DATASOURCE_URL=jdbc:postgresql://db:5432/task_pro_db
+```
+
+```bash Remote Server
+SPRING_DATASOURCE_URL=jdbc:postgresql://db.example.com:5432/task_pro_db
+```
+
+```bash With SSL
+SPRING_DATASOURCE_URL=jdbc:postgresql://db.example.com:5432/task_pro_db?ssl=true&sslmode=require
+```
+
+```bash With Connection Pool
+SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/task_pro_db?currentSchema=public&prepareThreshold=0
+```
+
+</CodeGroup>
+
+### Connection Parameters
+
+| Parameter | Description | Example |
+|-----------|-------------|---------|
+| `ssl` | Enable SSL | `ssl=true` |
+| `sslmode` | SSL mode | `sslmode=require` |
+| `currentSchema` | Default schema | `currentSchema=public` |
+| `connectTimeout` | Connection timeout (seconds) | `connectTimeout=10` |
+
+## Backup and Restore
+
+### Backup Database
+
+<CodeGroup>
+
+```bash Docker Compose
+# Backup to file
+docker compose -f docker-compose.postgres.yml exec db pg_dump -U task_pro_user task_pro_db > backup.sql
+
+# Backup with compression
+docker compose -f docker-compose.postgres.yml exec db pg_dump -U task_pro_user task_pro_db | gzip > backup.sql.gz
+
+# Backup custom format (recommended)
+docker compose exec db pg_dump -U task_pro_user -Fc task_pro_db > backup.dump
+```
+
+```bash Local PostgreSQL
+# SQL format
+pg_dump -U task_pro_user -h localhost task_pro_db > backup.sql
+
+# Custom format with compression
+pg_dump -U task_pro_user -h localhost -Fc task_pro_db > backup.dump
+
+# Directory format (parallel)
+pg_dump -U task_pro_user -h localhost -Fd task_pro_db -f backup_dir
+```
+
+```bash Automated Backup Script
+#!/bin/bash
+# backup-db.sh
+
+DATE=$(date +%Y%m%d_%H%M%S)
+BACKUP_DIR="/backups"
+BACKUP_FILE="$BACKUP_DIR/task_pro_db_$DATE.dump"
+
+docker compose exec db pg_dump -U task_pro_user -Fc task_pro_db > "$BACKUP_FILE"
+
+# Keep only last 7 days
+find "$BACKUP_DIR" -name "task_pro_db_*.dump" -mtime +7 -delete
+
+echo "Backup completed: $BACKUP_FILE"
+```
+
+</CodeGroup>
+
+### Restore Database
+
+<CodeGroup>
+
+```bash Docker Compose
+# From SQL file
+docker compose exec -T db psql -U task_pro_user task_pro_db < backup.sql
+
+# From compressed SQL
+gunzip -c backup.sql.gz | docker compose exec -T db psql -U task_pro_user task_pro_db
+
+# From custom format
+docker compose exec -T db pg_restore -U task_pro_user -d task_pro_db < backup.dump
+```
+
+```bash Local PostgreSQL
+# From SQL file
+psql -U task_pro_user -h localhost task_pro_db < backup.sql
+
+# From custom format
+pg_restore -U task_pro_user -h localhost -d task_pro_db backup.dump
+
+# From directory format
+pg_restore -U task_pro_user -h localhost -d task_pro_db backup_dir
+```
+
+</CodeGroup>
+
+### Automated Backups with Cron
+
+```bash
+# Edit crontab
+crontab -e
+
+# Add daily backup at 2 AM
+0 2 * * * /path/to/backup-db.sh >> /var/log/db-backup.log 2>&1
+```
+
+## Performance Optimization
+
+### Connection Pooling
+
+Spring Boot uses HikariCP by default. Configure in `application.properties`:
+
+```properties
+# Connection pool settings
+spring.datasource.hikari.maximum-pool-size=10
+spring.datasource.hikari.minimum-idle=5
+spring.datasource.hikari.connection-timeout=20000
+spring.datasource.hikari.idle-timeout=300000
+spring.datasource.hikari.max-lifetime=1200000
+```
+
+### Indexes
+
+Key indexes are created automatically by JPA:
+
+- Primary keys: `user_id`, `task_id`, `tag_id`
+- Unique constraints: `username`, `email`
+- Foreign keys: `user_id`, `folder_id`
+
+**Add custom indexes** if needed:
+
+```sql
+-- Index for frequent queries
+CREATE INDEX idx_tasks_user_status ON tasks(user_id, status);
+CREATE INDEX idx_tasks_due_date ON tasks(due_date) WHERE due_date IS NOT NULL;
+CREATE INDEX idx_users_email_active ON users(email, is_active);
+```
+
+### Query Optimization
+
+Monitor slow queries:
+
+```sql
+-- Enable slow query logging in PostgreSQL
+ALTER SYSTEM SET log_min_duration_statement = 1000; -- Log queries > 1s
+SELECT pg_reload_conf();
+```
+
+## Database Monitoring
+
+### Check Database Size
+
+```sql
+-- Database size
+SELECT pg_size_pretty(pg_database_size('task_pro_db'));
+
+-- Table sizes
+SELECT 
+    table_name,
+    pg_size_pretty(pg_total_relation_size(quote_ident(table_name)))
+FROM information_schema.tables
+WHERE table_schema = 'public'
+ORDER BY pg_total_relation_size(quote_ident(table_name)) DESC;
+```
+
+### Active Connections
+
+```sql
+SELECT count(*) FROM pg_stat_activity 
+WHERE datname = 'task_pro_db';
+```
+
+### Long Running Queries
+
+```sql
+SELECT 
+    pid,
+    now() - pg_stat_activity.query_start AS duration,
+    query,
+    state
+FROM pg_stat_activity
+WHERE state != 'idle' 
+  AND now() - pg_stat_activity.query_start > interval '5 seconds'
+ORDER BY duration DESC;
+```
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Connection refused errors">
+    **Check:**
+    ```bash
+    # Is PostgreSQL running?
+    docker compose -f docker-compose.postgres.yml ps
+    
+    # Check logs
+    docker compose -f docker-compose.postgres.yml logs db
+    
+    # Test connection
+    docker compose exec db pg_isready -U task_pro_user
+    ```
+    
+    **Common causes:**
+    - Wrong host (use `db` in Docker, not `localhost`)
+    - Wrong port (default: 5432)
+    - PostgreSQL not started
+  </Accordion>
+
+  <Accordion title="Authentication failed">
+    **Check credentials:**
+    ```bash
+    # Verify environment variables
+    docker compose exec db env | grep POSTGRES
+    
+    # Reset password
+    docker compose exec db psql -U postgres -c "ALTER USER task_pro_user WITH PASSWORD 'new_password';"
+    ```
+  </Accordion>
+
+  <Accordion title="Schema validation errors">
+    **Error:** `Schema-validation: missing table [users]`
+    
+    **Solutions:**
+    ```bash
+    # Option 1: Use update mode to create schema
+    SPRING_JPA_HBM2DDL=update
+    
+    # Option 2: Manually create schema
+    docker compose exec db psql -U task_pro_user task_pro_db < schema.sql
+    
+    # Option 3: Drop and recreate
+    docker compose exec db psql -U postgres -c "DROP DATABASE task_pro_db;"
+    docker compose exec db psql -U postgres -c "CREATE DATABASE task_pro_db OWNER task_pro_user;"
+    ```
+  </Accordion>
+
+  <Accordion title="Disk space issues">
+    **Check volume size:**
+    ```bash
+    docker system df -v
+    ```
+    
+    **Clean up:**
+    ```bash
+    # Vacuum database
+    docker compose exec db vacuumdb -U task_pro_user --analyze task_pro_db
+    
+    # Remove old backups
+    find /backups -name "*.dump" -mtime +30 -delete
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Production Recommendations
+
+<AccordionGroup>
+  <Accordion title="Use Managed PostgreSQL">
+    Consider using managed database services:
+    - **AWS RDS** for PostgreSQL
+    - **Google Cloud SQL** for PostgreSQL
+    - **Azure Database** for PostgreSQL
+    - **DigitalOcean Managed Databases**
+    
+    Benefits: automated backups, high availability, scaling, maintenance
+  </Accordion>
+
+  <Accordion title="Enable SSL Connections">
+    ```properties
+    spring.datasource.url=jdbc:postgresql://db:5432/task_pro_db?ssl=true&sslmode=require
+    ```
+  </Accordion>
+
+  <Accordion title="Implement Point-in-Time Recovery">
+    Enable WAL archiving for PostgreSQL:
+    ```bash
+    # postgresql.conf
+    wal_level = replica
+    archive_mode = on
+    archive_command = 'cp %p /path/to/archive/%f'
+    ```
+  </Accordion>
+
+  <Accordion title="Monitor Database Health">
+    - Set up monitoring (Prometheus, Datadog, New Relic)
+    - Configure alerts for high CPU, low disk space
+    - Track query performance with pg_stat_statements
+    - Monitor connection pool metrics
+  </Accordion>
+</AccordionGroup>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Environment Variables" icon="gear" href="/deployment/environment-variables">
+    Configure database connection settings
+  </Card>
+  <Card title="Docker Deployment" icon="docker" href="/deployment/docker">
+    Deploy with Docker Compose
+  </Card>
+</CardGroup>

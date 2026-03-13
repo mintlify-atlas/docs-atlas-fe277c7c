@@ -1,0 +1,93 @@
+---
+title: Delete Task
+description: Permanently delete a task
+---
+
+## DELETE /api/tasks/{taskId}
+
+Permanently deletes a task from the system. Only tasks owned by the authenticated user can be deleted. This action cannot be undone.
+
+<Warning>
+  This operation is irreversible. The task and all associated data (including subtasks) will be permanently deleted.
+</Warning>
+
+<Note>This endpoint requires authentication. Include your JWT token in the Authorization header.</Note>
+
+### Request
+
+<ParamField path="taskId" type="Long" required>
+  The unique identifier of the task to delete
+</ParamField>
+
+### Response
+
+Returns `204 No Content` on successful deletion with an empty response body.
+
+### Example
+
+<CodeGroup>
+
+```bash curl
+curl -X DELETE https://api.taskpro.com/api/tasks/42 \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN"
+```
+
+```javascript JavaScript
+const response = await fetch('https://api.taskpro.com/api/tasks/42', {
+  method: 'DELETE',
+  headers: {
+    'Authorization': 'Bearer YOUR_JWT_TOKEN'
+  }
+});
+
+// Returns 204 No Content on success
+if (response.status === 204) {
+  console.log('Task deleted successfully');
+}
+```
+
+```python Python
+import requests
+
+response = requests.delete(
+    'https://api.taskpro.com/api/tasks/42',
+    headers={'Authorization': 'Bearer YOUR_JWT_TOKEN'}
+)
+
+# Returns 204 No Content on success
+if response.status_code == 204:
+    print('Task deleted successfully')
+```
+
+</CodeGroup>
+
+### Response Example
+
+```
+204 No Content
+```
+
+The response body is empty for successful deletions.
+
+### Error Responses
+
+<ResponseField name="401 Unauthorized">
+  Missing or invalid JWT token in Authorization header
+  
+  ```json
+  {
+    "status": 401,
+    "error": "Unauthorized"
+  }
+  ```
+</ResponseField>
+
+<ResponseField name="404 Not Found">
+  Task not found or does not belong to the authenticated user
+  
+  ```json
+  {
+    "detail": "Task not found"
+  }
+  ```
+</ResponseField>

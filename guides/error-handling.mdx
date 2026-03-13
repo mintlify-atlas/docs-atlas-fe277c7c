@@ -1,0 +1,675 @@
+---
+title: 'Error Handling'
+description: 'Understanding HTTP status codes, error responses, and troubleshooting common issues'
+---
+
+## Error Response Format
+
+Task Pro API returns consistent error responses with meaningful HTTP status codes and JSON bodies.
+
+### Standard Error Structure
+
+Most error responses follow this format:
+
+```json
+{
+  "detail": "Error description message"
+}
+```
+
+Some endpoints may return empty bodies for certain status codes (401, 204).
+
+## HTTP Status Codes
+
+### 2xx Success
+
+<AccordionGroup>
+  <Accordion title="200 OK">
+    **Usage**: Successful GET, PUT requests
+    
+    **Example**: Get task details
+    ```bash
+    curl -X GET http://localhost:8080/api/tasks/1 \
+      -H "Authorization: Bearer $TOKEN"
+    ```
+    
+    **Response**:
+    ```json
+    {
+      "taskId": 1,
+      "title": "Complete documentation",
+      "status": "in_progress",
+      ...
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="201 Created">
+    **Usage**: Successful POST requests creating resources
+    
+    **Examples**:
+    - `POST /api/auth/register` (see `AuthController.kt:19`)
+    - `POST /api/tasks` (see `TaskController.kt:20`)
+    - `POST /api/folders` (see `FolderController.kt:19`)
+    
+    **Example Request**:
+    ```bash
+    curl -X POST http://localhost:8080/api/tasks \
+      -H "Authorization: Bearer $TOKEN" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "title": "New task",
+        "description": "Task description",
+        "status": "todo"
+      }'
+    ```
+    
+    **Response**:
+    ```json
+    {
+      "taskId": 42,
+      "title": "New task",
+      "status": "todo",
+      "createdAt": "2026-03-13T10:30:00"
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="204 No Content">
+    **Usage**: Successful DELETE requests
+    
+    **Examples**:
+    - `DELETE /api/tasks/{taskId}` (see `TaskController.kt:54`)
+    - `DELETE /api/folders/{folderId}` (see `FolderController.kt:48`)
+    
+    **Example**:
+    ```bash
+    curl -X DELETE http://localhost:8080/api/tasks/42 \
+      -H "Authorization: Bearer $TOKEN" \
+      -v
+    ```
+    
+    **Response**: Empty body, HTTP 204 status
+  </Accordion>
+</AccordionGroup>
+
+### 4xx Client Errors
+
+<AccordionGroup>
+  <Accordion title="401 Unauthorized">
+    **Usage**: Missing or invalid authentication token
+    
+    **Trigger Scenarios**:
+    
+    1. **Missing Authorization Header**
+       ```bash
+       curl -X GET http://localhost:8080/api/tasks
+       # Returns: 401 (empty body)
+       ```
+    
+    2. **Invalid JWT Token**
+       ```bash
+       curl -X GET http://localhost:8080/api/tasks \
+         -H "Authorization: Bearer invalid_token"
+       # Returns: 401 (empty body)
+       ```
+    
+    3. **User Not Found** (see `AuthController.kt:32-36`)
+       ```bash
+       curl -X GET http://localhost:8080/api/auth/me \
+         -H "Authorization: Bearer $VALID_TOKEN_BUT_USER_DELETED"
+       ```
+       
+       **Response**:
+       ```json
+       {
+         "detail": "Could not validate credentials"
+       }
+       ```
+    
+    **Implementation**: Controllers check for `current_user_id` attribute
+    ```kotlin TaskController.kt:18
+    val userId = request.getAttribute("current_user_id") as? Long 
+        ?: return ResponseEntity.status(401).build()
+    ```
+    
+    <Note>
+    Most 401 responses return empty bodies. Only `/api/auth/me` returns the detailed error message.
+    </Note>
+  </Accordion>
+
+  <Accordion title="404 Not Found">
+    **Usage**: Resource doesn't exist or user doesn't have access
+    
+    **Common Scenarios**:
+    
+    1. **Task Not Found** (see `TaskController.kt:38`)
+       ```bash
+       curl -X GET http://localhost:8080/api/tasks/99999 \
+         -H "Authorization: Bearer $TOKEN"
+       ```
+       
+       **Response**:
+       ```json
+       {
+         "detail": "Task not found"
+       }
+       ```
+    
+    2. **Folder Not Found** (see `FolderController.kt:32`)
+       ```bash
+       curl -X GET http://localhost:8080/api/folders/99999 \
+         -H "Authorization: Bearer $TOKEN"
+       ```
+       
+       **Response**:
+       ```json
+       {
+         "detail": "Folder not found"
+       }
+       ```
+    
+    3. **Update Non-Existent Resource** (see `TaskController.kt:45`)
+       ```bash
+       curl -X PUT http://localhost:8080/api/tasks/99999 \
+         -H "Authorization: Bearer $TOKEN" \
+         -H "Content-Type: application/json" \
+         -d '{"title": "Updated"}'
+       ```
+       
+       **Response**:
+       ```json
+       {
+         "detail": "Task not found"
+       }
+       ```
+    
+    4. **Delete Non-Existent Resource** (see `TaskController.kt:53`)
+       ```bash
+       curl -X DELETE http://localhost:8080/api/tasks/99999 \
+         -H "Authorization: Bearer $TOKEN"
+       ```
+       
+       **Response**:
+       ```json
+       {
+         "detail": "Task not found"
+       }
+       ```
+    
+    **Pattern**: Services return `null`, controllers check and return 404
+    ```kotlin TaskController.kt:38-39
+    val t = taskService.getTask(taskId, userId) 
+        ?: return ResponseEntity.status(404).body(mapOf("detail" to "Task not found"))
+    ```
+  </Accordion>
+
+  <Accordion title="400 Bad Request">
+    **Usage**: Invalid request data, validation errors
+    
+    **Trigger Scenarios**:
+    
+    1. **Invalid JSON**
+       ```bash
+       curl -X POST http://localhost:8080/api/auth/login \
+         -H "Content-Type: application/json" \
+         -d '{"email": "invalid json'
+       ```
+       
+       **Response**:
+       ```json
+       {
+         "timestamp": "2026-03-13T10:30:00.000+00:00",
+         "status": 400,
+         "error": "Bad Request",
+         "message": "JSON parse error"
+       }
+       ```
+    
+    2. **Invalid Credentials** (see `AuthService.kt:48`)
+       ```bash
+       curl -X POST http://localhost:8080/api/auth/login \
+         -H "Content-Type: application/json" \
+         -d '{
+           "email": "user@example.com",
+           "password": "wrongpassword"
+         }'
+       ```
+       
+       **Response**: Exception thrown with message "Invalid credentials"
+    
+    3. **Missing Required Fields**
+       ```bash
+       curl -X POST http://localhost:8080/api/tasks \
+         -H "Authorization: Bearer $TOKEN" \
+         -H "Content-Type: application/json" \
+         -d '{}'
+       ```
+       
+       **Response**: Validation error from Spring Boot
+  </Accordion>
+</AccordionGroup>
+
+### 5xx Server Errors
+
+<AccordionGroup>
+  <Accordion title="500 Internal Server Error">
+    **Usage**: Unexpected server-side errors
+    
+    **Common Causes**:
+    - Database connection failures
+    - Uncaught exceptions in service layer
+    - Configuration errors
+    
+    **Example Response**:
+    ```json
+    {
+      "timestamp": "2026-03-13T10:30:00.000+00:00",
+      "status": 500,
+      "error": "Internal Server Error",
+      "message": "An unexpected error occurred"
+    }
+    ```
+    
+    <Warning>
+    500 errors should be rare. Check application logs for stack traces.
+    </Warning>
+  </Accordion>
+</AccordionGroup>
+
+## Error Patterns by Endpoint
+
+### Authentication Endpoints
+
+<CodeGroup>
+
+```bash POST /api/auth/register
+# Success: 201 Created
+curl -X POST http://localhost:8080/api/auth/register \
+  -H "Content-Type: application/json" \
+  -d '{
+    "email": "new@example.com",
+    "password": "secure123",
+    "username": "newuser",
+    "fullName": "New User"
+  }'
+
+# Error: 400 Bad Request (duplicate email)
+# Error: 400 Bad Request (validation failure)
+```
+
+```bash POST /api/auth/login
+# Success: 200 OK with token
+curl -X POST http://localhost:8080/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{
+    "email": "user@example.com",
+    "password": "password123"
+  }'
+
+# Error: Exception "Invalid credentials" (wrong email)
+# Error: Exception "Invalid credentials" (wrong password)
+```
+
+```bash GET /api/auth/me
+# Success: 200 OK with user data
+curl -X GET http://localhost:8080/api/auth/me \
+  -H "Authorization: Bearer $TOKEN"
+
+# Error: 401 {"detail": "Could not validate credentials"}
+```
+
+</CodeGroup>
+
+### Task Endpoints
+
+<CodeGroup>
+
+```bash GET /api/tasks
+# Success: 200 OK with array
+curl -X GET http://localhost:8080/api/tasks \
+  -H "Authorization: Bearer $TOKEN"
+
+# Error: 401 (no token)
+# Returns: [] (empty array if no tasks)
+```
+
+```bash GET /api/tasks/{taskId}
+# Success: 200 OK with task object
+curl -X GET http://localhost:8080/api/tasks/1 \
+  -H "Authorization: Bearer $TOKEN"
+
+# Error: 401 (no token)
+# Error: 404 {"detail": "Task not found"}
+```
+
+```bash PUT /api/tasks/{taskId}
+# Success: 200 OK with updated task
+curl -X PUT http://localhost:8080/api/tasks/1 \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"title": "Updated title"}'
+
+# Error: 401 (no token)
+# Error: 404 {"detail": "Task not found"}
+```
+
+```bash DELETE /api/tasks/{taskId}
+# Success: 204 No Content
+curl -X DELETE http://localhost:8080/api/tasks/1 \
+  -H "Authorization: Bearer $TOKEN"
+
+# Error: 401 (no token)
+# Error: 404 {"detail": "Task not found"}
+```
+
+</CodeGroup>
+
+### Folder Endpoints
+
+Same pattern as tasks:
+- `GET /api/folders` - 200 OK or 401
+- `GET /api/folders/{folderId}` - 200 OK, 401, or 404 with "Folder not found"
+- `PUT /api/folders/{folderId}` - 200 OK, 401, or 404 with "Folder not found"
+- `DELETE /api/folders/{folderId}` - 204 No Content, 401, or 404 with "Folder not found"
+
+## Common Error Scenarios
+
+### Scenario 1: Authentication Failures
+
+<Steps>
+  <Step title="Client gets 401 response">
+    API returns 401 (usually empty body)
+  </Step>
+  <Step title="Check Authorization header">
+    Verify format: `Authorization: Bearer <token>`
+  </Step>
+  <Step title="Validate token">
+    Check if token was obtained from `/api/auth/login`
+  </Step>
+  <Step title="Check SECRET_KEY">
+    Ensure server `SECRET_KEY` matches key used to generate token
+  </Step>
+</Steps>
+
+**Debug Commands**:
+```bash
+# Decode JWT (without verification)
+echo "eyJhbGc..." | cut -d'.' -f2 | base64 -d | jq
+
+# Check if token is being sent
+curl -X GET http://localhost:8080/api/tasks \
+  -H "Authorization: Bearer $TOKEN" \
+  -v  # verbose output shows headers
+```
+
+### Scenario 2: Resource Not Found
+
+**Problem**: Getting 404 for resource that should exist
+
+**Checklist**:
+1. Verify resource ID in request path
+2. Confirm user owns the resource (user-scoped queries in services)
+3. Check if resource was deleted
+4. Verify database connection and data
+
+**Example Debug**:
+```bash
+# List all tasks to verify ID
+curl -X GET http://localhost:8080/api/tasks \
+  -H "Authorization: Bearer $TOKEN" | jq '.[].taskId'
+
+# Try accessing specific task
+curl -X GET http://localhost:8080/api/tasks/1 \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+### Scenario 3: CORS Errors
+
+**Symptom**: Browser console shows CORS error, but curl works
+
+**Cause**: Frontend origin not in `APP_CORS_ALLOWED_ORIGINS`
+
+**Solution**:
+```bash
+# Set allowed origins
+export APP_CORS_ALLOWED_ORIGINS=http://localhost:3000
+
+# Restart API
+./mvnw spring-boot:run
+```
+
+**Test CORS**:
+```bash
+# Preflight request
+curl -X OPTIONS http://localhost:8080/api/tasks \
+  -H "Origin: http://localhost:3000" \
+  -H "Access-Control-Request-Method: GET" \
+  -v
+```
+
+See [CORS Configuration](/guides/cors-configuration) for details.
+
+### Scenario 4: Validation Errors
+
+**Symptom**: 400 Bad Request with validation messages
+
+**Example**:
+```bash
+curl -X POST http://localhost:8080/api/auth/register \
+  -H "Content-Type: application/json" \
+  -d '{
+    "email": "invalid-email",
+    "password": "short"
+  }'
+```
+
+**Response**:
+```json
+{
+  "timestamp": "2026-03-13T10:30:00.000+00:00",
+  "status": 400,
+  "error": "Bad Request",
+  "errors": [
+    {
+      "field": "email",
+      "message": "must be a well-formed email address"
+    },
+    {
+      "field": "password",
+      "message": "size must be between 8 and 100"
+    }
+  ]
+}
+```
+
+### Scenario 5: Unauthorized Resource Access
+
+**Symptom**: 404 instead of 403 when accessing another user's resource
+
+**Behavior**: API returns 404 for resources owned by other users (security by obscurity)
+
+**Example**:
+```kotlin
+// Service layer filters by userId
+fun getTask(taskId: Long, userId: Long): TaskResponseDto? {
+    val task = taskRepository.findByTaskIdAndUserId(taskId, userId) 
+        ?: return null  // Returns null if not found OR not owned by user
+    // ...
+}
+```
+
+**Result**: User cannot distinguish between "doesn't exist" and "not authorized"
+
+## Error Handling Best Practices
+
+### Client-Side Error Handling
+
+<CodeGroup>
+
+```typescript TypeScript/Fetch
+async function fetchTasks() {
+  try {
+    const response = await fetch('http://localhost:8080/api/tasks', {
+      headers: {
+        'Authorization': `Bearer ${token}`
+      }
+    });
+
+    if (response.status === 401) {
+      // Redirect to login
+      window.location.href = '/login';
+      return;
+    }
+
+    if (response.status === 404) {
+      const error = await response.json();
+      console.error('Not found:', error.detail);
+      return;
+    }
+
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`);
+    }
+
+    return await response.json();
+  } catch (error) {
+    console.error('Network error:', error);
+    throw error;
+  }
+}
+```
+
+```typescript Axios
+import axios from 'axios';
+
+const api = axios.create({
+  baseURL: 'http://localhost:8080',
+  headers: {
+    'Authorization': `Bearer ${token}`
+  }
+});
+
+// Response interceptor
+api.interceptors.response.use(
+  response => response,
+  error => {
+    if (error.response?.status === 401) {
+      // Redirect to login
+      window.location.href = '/login';
+    } else if (error.response?.status === 404) {
+      console.error('Not found:', error.response.data.detail);
+    }
+    return Promise.reject(error);
+  }
+);
+```
+
+```javascript React Hook
+function useTasks() {
+  const [tasks, setTasks] = useState([]);
+  const [error, setError] = useState(null);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    async function loadTasks() {
+      setLoading(true);
+      try {
+        const response = await fetch('http://localhost:8080/api/tasks', {
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+
+        if (response.status === 401) {
+          setError('Please log in');
+          return;
+        }
+
+        if (!response.ok) {
+          const data = await response.json();
+          setError(data.detail || 'An error occurred');
+          return;
+        }
+
+        const data = await response.json();
+        setTasks(data);
+      } catch (err) {
+        setError('Network error');
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    loadTasks();
+  }, [token]);
+
+  return { tasks, error, loading };
+}
+```
+
+</CodeGroup>
+
+### Server-Side Logging
+
+Monitor application logs for errors:
+
+```bash
+# View logs
+./mvnw spring-boot:run
+
+# Look for JWT validation errors (JwtAuthFilter.kt:30)
+# "Invalid token: ..."
+
+# Check for application errors
+tail -f logs/spring-boot-app.log
+```
+
+### Testing Error Cases
+
+```bash
+# Test suite for common errors
+#!/bin/bash
+
+TOKEN="your-token-here"
+BASE_URL="http://localhost:8080"
+
+# Test 401: No token
+curl -X GET $BASE_URL/api/tasks -w "\nStatus: %{http_code}\n"
+
+# Test 401: Invalid token
+curl -X GET $BASE_URL/api/tasks \
+  -H "Authorization: Bearer invalid" \
+  -w "\nStatus: %{http_code}\n"
+
+# Test 404: Non-existent task
+curl -X GET $BASE_URL/api/tasks/99999 \
+  -H "Authorization: Bearer $TOKEN" \
+  -w "\nStatus: %{http_code}\n"
+
+# Test 201: Create task
+curl -X POST $BASE_URL/api/tasks \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"title":"Test","status":"todo"}' \
+  -w "\nStatus: %{http_code}\n"
+```
+
+<Info>
+The API uses Spring Boot's default exception handling for most validation errors. Custom error responses are implemented in controllers for 401 and 404 cases.
+</Info>
+
+## Quick Reference
+
+| Status | Use Case | Response Body | Example Endpoint |
+|--------|----------|---------------|------------------|
+| 200 | Successful GET/PUT | Resource data | `GET /api/tasks/1` |
+| 201 | Resource created | Created resource | `POST /api/tasks` |
+| 204 | Successful DELETE | Empty | `DELETE /api/tasks/1` |
+| 400 | Validation error | Error details | Invalid JSON |
+| 401 | Not authenticated | Empty or `{"detail":"..."}` | Missing token |
+| 404 | Not found | `{"detail":"Task not found"}` | `GET /api/tasks/99999` |
+| 500 | Server error | Error message | Database failure |
+
+**Key Files**:
+- Authentication errors: `AuthController.kt:32-36`, `AuthService.kt:48`
+- 404 responses: `TaskController.kt:38`, `FolderController.kt:32`
+- 401 responses: `TaskController.kt:18`, `FolderController.kt:17`

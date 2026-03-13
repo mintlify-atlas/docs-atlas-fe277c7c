@@ -1,0 +1,499 @@
+---
+title: Docker Deployment
+description: Deploy Task Pro API using Docker and Docker Compose
+---
+
+## Overview
+
+Task Pro API uses a multi-stage Docker build to create optimized production images. This guide covers the Dockerfile structure, Docker Compose configurations, and best practices.
+
+## Dockerfile Structure
+
+The application uses a two-stage build process defined in `Dockerfile`:
+
+### Build Stage
+
+```dockerfile
+FROM gradle:9.3.1-jdk17 AS build
+WORKDIR /home/gradle/project
+COPY --chown=gradle:gradle . /home/gradle/project
+# Ensure the wrapper is executable and run the Gradle wrapper to use the project-specific Gradle version
+RUN chmod +x ./gradlew && ./gradlew bootJar --no-daemon --warning-mode=all
+```
+
+**What happens here:**
+- Uses Gradle 9.3.1 with JDK 17 as the build environment
+- Copies source code with proper permissions
+- Executes Gradle wrapper to build the Spring Boot JAR
+- `--no-daemon` ensures the build completes in the container
+- Output: `task-pro-api-0.0.1-SNAPSHOT.jar` in `build/libs/`
+
+### Runtime Stage
+
+```dockerfile
+FROM eclipse-temurin:17-jre-jammy
+WORKDIR /app
+COPY --from=build /home/gradle/project/build/libs/task-pro-api-0.0.1-SNAPSHOT.jar app.jar
+
+ENV JAVA_TOOL_OPTIONS="-Xms256m -Xmx512m"
+EXPOSE 8080
+ENTRYPOINT ["java","-jar","/app/app.jar"]
+```
+
+**What happens here:**
+- Uses minimal JRE 17 runtime (eclipse-temurin on Ubuntu Jammy)
+- Copies only the compiled JAR from the build stage
+- Sets JVM memory limits: 256MB initial, 512MB maximum
+- Exposes port 8080 for the API
+- Starts the Spring Boot application
+
+<Note>
+The multi-stage build reduces the final image size significantly by excluding build tools and dependencies.
+</Note>
+
+## Building the Docker Image
+
+### Build Locally
+
+```bash
+docker build -t task-pro-api:latest .
+```
+
+### Build with Custom Tag
+
+```bash
+docker build -t your-registry/task-pro-api:v1.0.0 .
+```
+
+### Build with Build Arguments (Optional)
+
+If you need to customize the build:
+
+```bash
+docker build --build-arg JAR_FILE=task-pro-api-0.0.1-SNAPSHOT.jar -t task-pro-api:latest .
+```
+
+## Docker Compose Configurations
+
+Task Pro API includes two Docker Compose configurations for different use cases.
+
+### PostgreSQL Only (Development)
+
+**File**: `docker-compose.postgres.yml`
+
+This configuration runs only the PostgreSQL database, allowing you to run the application locally via Gradle:
+
+```yaml
+version: '3.8'
+services:
+  db:
+    image: postgres:15
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-task_pro_db}
+      POSTGRES_USER: ${POSTGRES_USER:-task_pro_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-task_pro_pass}
+    ports:
+      - "5432:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+
+volumes:
+  db-data:
+```
+
+**Usage:**
+
+<Steps>
+  <Step title="Start PostgreSQL">
+    ```bash
+    docker compose -f docker-compose.postgres.yml up -d
+    ```
+  </Step>
+
+  <Step title="Run Application Locally">
+    ```bash
+    ./gradlew bootRun -Dspring.profiles.active=dev
+    ```
+  </Step>
+
+  <Step title="Stop Database">
+    ```bash
+    docker compose -f docker-compose.postgres.yml down
+    ```
+  </Step>
+</Steps>
+
+**Environment Variables:**
+- `POSTGRES_DB`: Database name (default: `task_pro_db`)
+- `POSTGRES_USER`: Database user (default: `task_pro_user`)
+- `POSTGRES_PASSWORD`: Database password (default: `task_pro_pass`)
+
+### Full Stack (Production)
+
+**File**: `docker-compose.easypanel.yml`
+
+This configuration runs both the application and database:
+
+```yaml
+version: '3.8'
+services:
+  app:
+    build: .
+    image: task-pro-api:latest
+    restart: unless-stopped
+    environment:
+      - SPRING_PROFILES_ACTIVE=prod
+      - SPRING_DATASOURCE_URL=${SPRING_DATASOURCE_URL}
+      - SPRING_DATASOURCE_USERNAME=${SPRING_DATASOURCE_USERNAME}
+      - SPRING_DATASOURCE_PASSWORD=${SPRING_DATASOURCE_PASSWORD}
+      - APP_CORS_ALLOWED_ORIGINS=${APP_CORS_ALLOWED_ORIGINS}
+    ports:
+      - "8080:8080"
+    depends_on:
+      - db
+
+  db:
+    image: postgres:15
+    environment:
+      - POSTGRES_DB=${POSTGRES_DB:-task_pro_db}
+      - POSTGRES_USER=${POSTGRES_USER:-task_pro_user}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-task_pro_pass}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+
+volumes:
+  db-data:
+```
+
+**Usage:**
+
+<Steps>
+  <Step title="Create Environment File">
+    Create `.env` file:
+    ```bash
+    SPRING_PROFILES_ACTIVE=prod
+    SPRING_DATASOURCE_URL=jdbc:postgresql://db:5432/task_pro_db
+    SPRING_DATASOURCE_USERNAME=task_pro_user
+    SPRING_DATASOURCE_PASSWORD=your_secure_password
+    APP_CORS_ALLOWED_ORIGINS=https://your-frontend.com
+    POSTGRES_DB=task_pro_db
+    POSTGRES_USER=task_pro_user
+    POSTGRES_PASSWORD=your_secure_password
+    ```
+  </Step>
+
+  <Step title="Start All Services">
+    ```bash
+    docker compose -f docker-compose.easypanel.yml up -d
+    ```
+  </Step>
+
+  <Step title="View Logs">
+    ```bash
+    # All services
+    docker compose -f docker-compose.easypanel.yml logs -f
+
+    # Application only
+    docker compose -f docker-compose.easypanel.yml logs -f app
+
+    # Database only
+    docker compose -f docker-compose.easypanel.yml logs -f db
+    ```
+  </Step>
+
+  <Step title="Stop Services">
+    ```bash
+    docker compose -f docker-compose.easypanel.yml down
+    ```
+  </Step>
+</Steps>
+
+## Port Mapping
+
+The application exposes the following ports:
+
+| Service | Internal Port | External Port | Description |
+|---------|--------------|---------------|-------------|
+| API | 8080 | 8080 | Spring Boot application |
+| PostgreSQL | 5432 | 5432 (dev only) | Database connection |
+
+<Warning>
+In production, avoid exposing PostgreSQL port externally. Use internal Docker networking.
+</Warning>
+
+## Volume Configuration
+
+### Database Volume
+
+The `db-data` volume persists PostgreSQL data across container restarts:
+
+```yaml
+volumes:
+  db-data:
+```
+
+**Location**: Docker manages the volume location (typically `/var/lib/docker/volumes/`)
+
+**Backup**: See [Database Setup](/deployment/database-setup#backup-and-restore) for backup strategies.
+
+### Custom Volume Mounts (Optional)
+
+To use a specific host directory:
+
+```yaml
+services:
+  db:
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+```
+
+## Health Checks
+
+### Application Health Check
+
+Add a health check to the Docker Compose configuration:
+
+```yaml
+services:
+  app:
+    # ... other configuration
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+```
+
+<Note>
+This requires `curl` to be installed in the container. Alternatively, use `wget` or a simple HTTP check tool.
+</Note>
+
+### Database Health Check
+
+```yaml
+services:
+  db:
+    # ... other configuration
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U task_pro_user -d task_pro_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+```
+
+## Resource Limits
+
+Set resource limits for production deployments:
+
+```yaml
+services:
+  app:
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+  
+  db:
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          cpus: '0.25'
+          memory: 256M
+```
+
+## JVM Memory Configuration
+
+The Dockerfile sets default JVM memory limits:
+
+```dockerfile
+ENV JAVA_TOOL_OPTIONS="-Xms256m -Xmx512m"
+```
+
+**Adjust for your needs:**
+
+```yaml
+services:
+  app:
+    environment:
+      - JAVA_TOOL_OPTIONS=-Xms512m -Xmx1024m
+```
+
+**Recommendations:**
+- **Small deployment**: `-Xms256m -Xmx512m` (default)
+- **Medium deployment**: `-Xms512m -Xmx1024m`
+- **Large deployment**: `-Xms1g -Xmx2g`
+
+## Restart Policies
+
+The production compose file uses `restart: unless-stopped`:
+
+```yaml
+services:
+  app:
+    restart: unless-stopped
+```
+
+**Available policies:**
+- `no`: Never restart (default)
+- `always`: Always restart
+- `on-failure`: Restart only on failure
+- `unless-stopped`: Always restart unless manually stopped
+
+## Docker Commands Reference
+
+<CodeGroup>
+
+```bash Start Services
+# Start all services in detached mode
+docker compose -f docker-compose.easypanel.yml up -d
+
+# Start and rebuild images
+docker compose -f docker-compose.easypanel.yml up -d --build
+```
+
+```bash Stop Services
+# Stop services (keep volumes)
+docker compose -f docker-compose.easypanel.yml down
+
+# Stop and remove volumes
+docker compose -f docker-compose.easypanel.yml down -v
+```
+
+```bash View Logs
+# Follow all logs
+docker compose -f docker-compose.easypanel.yml logs -f
+
+# Follow app logs only
+docker compose -f docker-compose.easypanel.yml logs -f app
+
+# Last 100 lines
+docker compose -f docker-compose.easypanel.yml logs --tail=100
+```
+
+```bash Execute Commands
+# Access application container
+docker compose -f docker-compose.easypanel.yml exec app sh
+
+# Access database container
+docker compose -f docker-compose.easypanel.yml exec db psql -U task_pro_user -d task_pro_db
+
+# Run one-off command
+docker compose -f docker-compose.easypanel.yml exec app java -version
+```
+
+```bash Manage Volumes
+# List volumes
+docker volume ls
+
+# Inspect volume
+docker volume inspect <volume_name>
+
+# Remove unused volumes
+docker volume prune
+```
+
+</CodeGroup>
+
+## Pushing to Registry
+
+For Easypanel or other remote deployments:
+
+<Steps>
+  <Step title="Build Image">
+    ```bash
+    docker build -t your-registry/task-pro-api:latest .
+    ```
+  </Step>
+
+  <Step title="Login to Registry">
+    ```bash
+    # Docker Hub
+    docker login
+
+    # Private registry
+    docker login registry.example.com
+    ```
+  </Step>
+
+  <Step title="Push Image">
+    ```bash
+    docker push your-registry/task-pro-api:latest
+    ```
+  </Step>
+
+  <Step title="Tag Version">
+    ```bash
+    docker tag your-registry/task-pro-api:latest your-registry/task-pro-api:v1.0.0
+    docker push your-registry/task-pro-api:v1.0.0
+    ```
+  </Step>
+</Steps>
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Application won't start">
+    **Check logs:**
+    ```bash
+    docker compose -f docker-compose.easypanel.yml logs app
+    ```
+
+    **Common issues:**
+    - Database not ready: Ensure `depends_on` is configured
+    - Environment variables missing: Verify `.env` file
+    - Port already in use: Check with `netstat -tulpn | grep 8080`
+  </Accordion>
+
+  <Accordion title="Database connection failed">
+    **Verify database is running:**
+    ```bash
+    docker compose -f docker-compose.easypanel.yml ps
+    ```
+
+    **Check connection string:**
+    - URL should be `jdbc:postgresql://db:5432/task_pro_db`
+    - Use service name `db` (not `localhost`)
+    - Verify credentials match database environment variables
+  </Accordion>
+
+  <Accordion title="Out of memory errors">
+    **Increase JVM memory:**
+    ```yaml
+    environment:
+      - JAVA_TOOL_OPTIONS=-Xms512m -Xmx1024m
+    ```
+
+    **Check container limits:**
+    ```bash
+    docker stats
+    ```
+  </Accordion>
+
+  <Accordion title="Volume permission errors">
+    **Fix PostgreSQL volume permissions:**
+    ```bash
+    docker compose -f docker-compose.easypanel.yml down
+    sudo chown -R 999:999 ./data/postgres  # If using host mount
+    docker compose -f docker-compose.easypanel.yml up -d
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Environment Variables" icon="gear" href="/deployment/environment-variables">
+    Configure all application settings
+  </Card>
+  <Card title="Database Setup" icon="database" href="/deployment/database-setup">
+    Learn about database schema and migrations
+  </Card>
+</CardGroup>

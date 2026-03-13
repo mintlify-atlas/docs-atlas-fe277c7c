@@ -1,0 +1,171 @@
+---
+title: 'List Folders'
+description: 'Retrieve all folders for the authenticated user'
+api: 'GET /api/folders'
+---
+
+## Authentication
+
+This endpoint requires JWT authentication. Include your JWT token in the Authorization header.
+
+## Query Parameters
+
+<ParamField query="includeArchived" type="boolean" default="false">
+  Whether to include archived folders in the response
+</ParamField>
+
+## Response
+
+Returns an array of folder objects.
+
+<ResponseField name="folderId" type="number">
+  Unique identifier for the folder
+</ResponseField>
+
+<ResponseField name="userId" type="number">
+  ID of the user who owns the folder
+</ResponseField>
+
+<ResponseField name="name" type="string">
+  The name of the folder
+</ResponseField>
+
+<ResponseField name="description" type="string">
+  The folder description
+</ResponseField>
+
+<ResponseField name="color" type="string">
+  Hex color code of the folder
+</ResponseField>
+
+<ResponseField name="icon" type="string">
+  Icon identifier for the folder
+</ResponseField>
+
+<ResponseField name="parentFolderId" type="number">
+  ID of the parent folder for nested folders
+</ResponseField>
+
+<ResponseField name="displayOrder" type="number">
+  Display order of the folder
+</ResponseField>
+
+<ResponseField name="isArchived" type="boolean">
+  Whether the folder is archived
+</ResponseField>
+
+<ResponseField name="tags" type="array">
+  Array of tag objects associated with the folder
+  
+  <Expandable title="Tag Object">
+    <ResponseField name="tagId" type="number">
+      Unique identifier for the tag
+    </ResponseField>
+    
+    <ResponseField name="tagName" type="string">
+      Name of the tag
+    </ResponseField>
+    
+    <ResponseField name="color" type="string">
+      Color of the tag
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="createdAt" type="string">
+  ISO 8601 timestamp of when the folder was created
+</ResponseField>
+
+<ResponseField name="updatedAt" type="string">
+  ISO 8601 timestamp of when the folder was last updated
+</ResponseField>
+
+## Example Request
+
+<CodeGroup>
+
+```bash cURL
+curl -X GET "https://api.taskpro.example/api/folders?includeArchived=false" \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN"
+```
+
+```javascript JavaScript
+const response = await fetch('https://api.taskpro.example/api/folders?includeArchived=false', {
+  method: 'GET',
+  headers: {
+    'Authorization': 'Bearer YOUR_JWT_TOKEN'
+  }
+});
+
+const folders = await response.json();
+```
+
+```python Python
+import requests
+
+response = requests.get(
+    'https://api.taskpro.example/api/folders',
+    headers={
+        'Authorization': 'Bearer YOUR_JWT_TOKEN'
+    },
+    params={
+        'includeArchived': False
+    }
+)
+
+folders = response.json()
+```
+
+</CodeGroup>
+
+## Example Response
+
+<CodeGroup>
+
+```json 200 OK
+[
+  {
+    "folderId": 123,
+    "userId": 456,
+    "name": "Work Projects",
+    "description": "All work-related projects",
+    "color": "#4A90E2",
+    "icon": "briefcase",
+    "parentFolderId": null,
+    "displayOrder": 1,
+    "isArchived": false,
+    "tags": [
+      {
+        "tagId": 1,
+        "tagName": "Important",
+        "color": "#FF5733"
+      }
+    ],
+    "createdAt": "2026-03-13T10:30:00Z",
+    "updatedAt": "2026-03-13T10:30:00Z"
+  },
+  {
+    "folderId": 124,
+    "userId": 456,
+    "name": "Personal",
+    "description": "Personal tasks and projects",
+    "color": "#28A745",
+    "icon": "home",
+    "parentFolderId": null,
+    "displayOrder": 2,
+    "isArchived": false,
+    "tags": [],
+    "createdAt": "2026-03-13T11:00:00Z",
+    "updatedAt": "2026-03-13T11:00:00Z"
+  }
+]
+```
+
+```json 401 Unauthorized
+{
+  "error": "Unauthorized",
+  "message": "Invalid or missing JWT token"
+}
+```
+
+</CodeGroup>

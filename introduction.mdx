@@ -1,0 +1,113 @@
+---
+title: Introduction
+description: Welcome to Task Pro API - A powerful RESTful task management API built with Spring Boot and Kotlin
+---
+
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Get up and running in minutes
+  </Card>
+  <Card title="API Reference" icon="code" href="/api/auth/register">
+    Explore the complete API documentation
+  </Card>
+  <Card title="Authentication" icon="lock" href="/authentication">
+    Learn about JWT-based security
+  </Card>
+  <Card title="Deployment" icon="server" href="/deployment/overview">
+    Deploy with Docker and PostgreSQL
+  </Card>
+</CardGroup>
+
+## Overview
+
+Task Pro API is a RESTful task management service built with Spring Boot and Kotlin. It provides a complete backend solution for task management applications with support for hierarchical organization, tagging, and collaboration features.
+
+## Key Features
+
+<CardGroup cols={2}>
+  <Card title="JWT Authentication" icon="shield-halved">
+    Secure user authentication and authorization with JSON Web Tokens
+  </Card>
+  <Card title="Folder Organization" icon="folder-tree">
+    Organize tasks hierarchically with folders for better structure
+  </Card>
+  <Card title="Tag System" icon="tags">
+    Categorize tasks with custom-colored tags for quick filtering
+  </Card>
+  <Card title="Subtasks" icon="list-check">
+    Break down complex tasks into manageable subtasks
+  </Card>
+  <Card title="Status Tracking" icon="chart-line">
+    Track task progress with multiple states: pending, in-progress, completed, archived
+  </Card>
+  <Card title="PostgreSQL" icon="database">
+    Reliable data persistence with PostgreSQL and JPA/Hibernate ORM
+  </Card>
+  <Card title="Docker Ready" icon="docker">
+    Easy deployment with Docker containerization and Docker Compose
+  </Card>
+  <Card title="CORS Support" icon="globe">
+    Configurable CORS for seamless frontend integration
+  </Card>
+</CardGroup>
+
+## Architecture
+
+Task Pro API follows a clean, layered architecture:
+
+- **Controllers**: RESTful endpoints handling HTTP requests and responses
+- **Services**: Business logic layer processing operations
+- **Repositories**: Data access layer with Spring Data JPA
+- **Models**: Domain entities mapped to PostgreSQL tables
+- **DTOs**: Data transfer objects for API contracts
+- **Security**: JWT-based authentication with Spring Security
+
+## Technology Stack
+
+- **Language**: Kotlin with JVM target
+- **Framework**: Spring Boot 4.0.3
+- **Database**: PostgreSQL with JPA/Hibernate
+- **Authentication**: JWT (Auth0 java-jwt library)
+- **Security**: Spring Security with OAuth2 Resource Server
+- **Build Tool**: Gradle with Kotlin DSL
+- **Containerization**: Docker with multi-stage builds
+- **Testing**: JUnit 5, Testcontainers, H2 in-memory database
+
+## API Resources
+
+The API provides CRUD operations for the following resources:
+
+<AccordionGroup>
+  <Accordion title="Authentication">
+    User registration, login, and profile management with JWT tokens
+  </Accordion>
+  <Accordion title="Tasks">
+    Create, read, update, and delete tasks with support for status, priority, due dates, and archiving
+  </Accordion>
+  <Accordion title="Folders">
+    Organize tasks into folders for hierarchical structure
+  </Accordion>
+  <Accordion title="Tags">
+    Create custom tags with color coding for categorization
+  </Accordion>
+  <Accordion title="Subtasks">
+    Break down tasks into smaller, manageable subtasks
+  </Accordion>
+</AccordionGroup>
+
+## Next Steps
+
+<Steps>
+  <Step title="Get Started">
+    Follow the [Quickstart Guide](/quickstart) to set up and run the API locally
+  </Step>
+  <Step title="Configure Authentication">
+    Learn about [JWT authentication](/authentication) and how to secure your endpoints
+  </Step>
+  <Step title="Deploy">
+    Explore [deployment options](/deployment/overview) for production environments
+  </Step>
+  <Step title="Explore the API">
+    Dive into the [API Reference](/api/auth/register) to understand all available endpoints
+  </Step>
+</Steps>

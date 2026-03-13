@@ -1,0 +1,492 @@
+---
+title: Environment Variables
+description: Configure Task Pro API using environment variables
+---
+
+## Overview
+
+Task Pro API is configured primarily through environment variables, following the [12-factor app](https://12factor.net/) methodology. This page documents all available configuration options.
+
+<Warning>
+Never commit credentials to version control. Always use environment variables or secrets management for sensitive data.
+</Warning>
+
+## Configuration Files
+
+Environment variables can be set in multiple ways:
+
+<CodeGroup>
+
+```bash .env File
+# Create a .env file in the project root
+SPRING_PROFILES_ACTIVE=prod
+SPRING_DATASOURCE_URL=jdbc:postgresql://db:5432/task_pro_db
+SPRING_DATASOURCE_USERNAME=task_pro_user
+SPRING_DATASOURCE_PASSWORD=your_secure_password
+APP_CORS_ALLOWED_ORIGINS=https://your-frontend.com
+```
+
+```yaml Docker Compose
+services:
+  app:
+    environment:
+      - SPRING_PROFILES_ACTIVE=prod
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://db:5432/task_pro_db
+      - SPRING_DATASOURCE_USERNAME=task_pro_user
+      - SPRING_DATASOURCE_PASSWORD=${SPRING_DATASOURCE_PASSWORD}
+      - APP_CORS_ALLOWED_ORIGINS=${APP_CORS_ALLOWED_ORIGINS}
+```
+
+```bash Export
+# Export in shell
+export SPRING_PROFILES_ACTIVE=prod
+export SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/task_pro_db
+```
+
+```bash Gradle Run
+# Pass as system properties
+./gradlew bootRun -Dspring.profiles.active=dev
+```
+
+</CodeGroup>
+
+## Core Configuration
+
+### Application Profile
+
+<ParamField path="SPRING_PROFILES_ACTIVE" type="string" default="dev">
+  Spring Boot profile to activate. Controls behavior across environments.
+
+  **Options:**
+  - `dev` - Development mode with auto-schema updates and SQL logging
+  - `prod` - Production mode with schema validation and no SQL logging
+
+  **Example:**
+  ```bash
+  SPRING_PROFILES_ACTIVE=prod
+  ```
+</ParamField>
+
+<Note>
+Always use `prod` profile in production environments to prevent accidental schema changes.
+</Note>
+
+## Database Configuration
+
+### Connection Settings
+
+<ParamField path="SPRING_DATASOURCE_URL" type="string" default="jdbc:postgresql://localhost:5432/task_pro_db" required>
+  JDBC connection URL for PostgreSQL database.
+
+  **Format:**
+  ```
+  jdbc:postgresql://<host>:<port>/<database>
+  ```
+
+  **Examples:**
+  ```bash
+  # Local development
+  SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/task_pro_db
+
+  # Docker Compose (use service name)
+  SPRING_DATASOURCE_URL=jdbc:postgresql://db:5432/task_pro_db
+
+  # Remote server
+  SPRING_DATASOURCE_URL=jdbc:postgresql://db.example.com:5432/task_pro_db
+  ```
+</ParamField>
+
+<ParamField path="SPRING_DATASOURCE_USERNAME" type="string" default="task_pro_user" required>
+  Database username for authentication.
+
+  **Example:**
+  ```bash
+  SPRING_DATASOURCE_USERNAME=task_pro_user
+  ```
+</ParamField>
+
+<ParamField path="SPRING_DATASOURCE_PASSWORD" type="string" default="task_pro_pass" required>
+  Database password for authentication.
+
+  **Example:**
+  ```bash
+  SPRING_DATASOURCE_PASSWORD=your_secure_password_here
+  ```
+
+  <Warning>
+  Use strong passwords in production. Never use default passwords.
+  </Warning>
+</ParamField>
+
+## JPA/Hibernate Configuration
+
+<ParamField path="SPRING_JPA_HBM2DDL" type="string" default="auto">
+  Hibernate DDL auto mode. Controls how JPA manages database schema.
+
+  **Options:**
+  - `validate` - Validate schema, make no changes (recommended for production)
+  - `update` - Update schema automatically (development only)
+  - `create` - Create schema, destroy previous data
+  - `create-drop` - Create schema, drop on shutdown
+  - `none` - Disable DDL handling
+
+  **Examples:**
+  ```bash
+  # Production
+  SPRING_JPA_HBM2DDL=validate
+
+  # Development
+  SPRING_JPA_HBM2DDL=update
+  ```
+
+  **Profile defaults:**
+  - `dev` profile: `update`
+  - `prod` profile: `validate`
+</ParamField>
+
+<ParamField path="SPRING_JPA_DIALECT" type="string" default="org.hibernate.dialect.PostgreSQLDialect">
+  Hibernate SQL dialect for PostgreSQL.
+
+  **Example:**
+  ```bash
+  SPRING_JPA_DIALECT=org.hibernate.dialect.PostgreSQLDialect
+  ```
+
+  <Note>
+  This is automatically set for PostgreSQL. Only override if using a different database.
+  </Note>
+</ParamField>
+
+<ParamField path="SPRING_JPA_SHOW_SQL" type="boolean" default="false">
+  Enable SQL statement logging to console.
+
+  **Examples:**
+  ```bash
+  # Development (see queries)
+  SPRING_JPA_SHOW_SQL=true
+
+  # Production (better performance)
+  SPRING_JPA_SHOW_SQL=false
+  ```
+
+  **Profile defaults:**
+  - `dev` profile: `true`
+  - `prod` profile: `false`
+</ParamField>
+
+## CORS Configuration
+
+<ParamField path="APP_CORS_ALLOWED_ORIGINS" type="string" default="http://localhost:3000">
+  Comma-separated list of allowed CORS origins.
+
+  **Examples:**
+  ```bash
+  # Single origin
+  APP_CORS_ALLOWED_ORIGINS=https://app.example.com
+
+  # Multiple origins
+  APP_CORS_ALLOWED_ORIGINS=https://app.example.com,https://admin.example.com
+
+  # Development (allow all - NOT for production)
+  APP_CORS_ALLOWED_ORIGINS=*
+
+  # Localhost development
+  APP_CORS_ALLOWED_ORIGINS=http://localhost:3000
+  ```
+
+  <Warning>
+  Using `*` (allow all) prevents cookies and credentials from working. In production, always specify exact origins.
+  </Warning>
+</ParamField>
+
+## Server Configuration
+
+<ParamField path="PORT" type="integer" default="8080">
+  HTTP port for the application server.
+
+  **Example:**
+  ```bash
+  PORT=8080
+  ```
+
+  <Note>
+  The `prod` profile uses `${PORT:8080}`, allowing platform-provided ports (e.g., Heroku, Cloud Run).
+  </Note>
+</ParamField>
+
+## JVM Configuration
+
+<ParamField path="JAVA_TOOL_OPTIONS" type="string" default="-Xms256m -Xmx512m">
+  JVM options for memory management and performance tuning.
+
+  **Common settings:**
+  ```bash
+  # Small deployment (default)
+  JAVA_TOOL_OPTIONS="-Xms256m -Xmx512m"
+
+  # Medium deployment
+  JAVA_TOOL_OPTIONS="-Xms512m -Xmx1024m"
+
+  # Large deployment
+  JAVA_TOOL_OPTIONS="-Xms1g -Xmx2g"
+
+  # With GC logging
+  JAVA_TOOL_OPTIONS="-Xms512m -Xmx1024m -XX:+UseG1GC -verbose:gc"
+  ```
+
+  **Memory flags:**
+  - `-Xms` - Initial heap size
+  - `-Xmx` - Maximum heap size
+</ParamField>
+
+## PostgreSQL Database Variables
+
+These variables configure the PostgreSQL container (when using Docker Compose):
+
+<ParamField path="POSTGRES_DB" type="string" default="task_pro_db">
+  Name of the PostgreSQL database to create.
+
+  **Example:**
+  ```bash
+  POSTGRES_DB=task_pro_db
+  ```
+</ParamField>
+
+<ParamField path="POSTGRES_USER" type="string" default="task_pro_user">
+  PostgreSQL superuser username.
+
+  **Example:**
+  ```bash
+  POSTGRES_USER=task_pro_user
+  ```
+</ParamField>
+
+<ParamField path="POSTGRES_PASSWORD" type="string" default="task_pro_pass">
+  PostgreSQL superuser password.
+
+  **Example:**
+  ```bash
+  POSTGRES_PASSWORD=your_secure_db_password
+  ```
+
+  <Warning>
+  Change this default password in production environments.
+  </Warning>
+</ParamField>
+
+## Configuration by Environment
+
+### Development Configuration
+
+**File**: `src/main/resources/application-dev.properties`
+
+```properties
+# Dev profile settings
+server.port=8080
+spring.jpa.hibernate.ddl-auto=update
+spring.jpa.show-sql=true
+app.cors.allowed-origins=http://localhost:3000
+```
+
+**Recommended `.env` for development:**
+```bash
+SPRING_PROFILES_ACTIVE=dev
+SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/task_pro_db
+SPRING_DATASOURCE_USERNAME=task_pro_user
+SPRING_DATASOURCE_PASSWORD=task_pro_pass
+APP_CORS_ALLOWED_ORIGINS=http://localhost:3000
+```
+
+### Production Configuration
+
+**File**: `src/main/resources/application-prod.properties`
+
+```properties
+# Prod profile settings
+server.port=${PORT:8080}
+spring.jpa.hibernate.ddl-auto=validate
+spring.jpa.show-sql=false
+app.cors.allowed-origins=${APP_CORS_ALLOWED_ORIGINS:}
+management.endpoints.web.exposure.include=health,info
+```
+
+**Recommended `.env` for production:**
+```bash
+SPRING_PROFILES_ACTIVE=prod
+SPRING_DATASOURCE_URL=jdbc:postgresql://db:5432/task_pro_db
+SPRING_DATASOURCE_USERNAME=task_pro_user
+SPRING_DATASOURCE_PASSWORD=<strong-password-here>
+APP_CORS_ALLOWED_ORIGINS=https://your-frontend.com,https://www.your-frontend.com
+JAVA_TOOL_OPTIONS="-Xms512m -Xmx1024m"
+```
+
+## Complete Example .env Files
+
+<CodeGroup>
+
+```bash Development
+# Development environment
+SPRING_PROFILES_ACTIVE=dev
+
+# Database
+SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/task_pro_db
+SPRING_DATASOURCE_USERNAME=task_pro_user
+SPRING_DATASOURCE_PASSWORD=dev_password
+
+# CORS
+APP_CORS_ALLOWED_ORIGINS=http://localhost:3000,http://localhost:3001
+
+# PostgreSQL (if using docker-compose.postgres.yml)
+POSTGRES_DB=task_pro_db
+POSTGRES_USER=task_pro_user
+POSTGRES_PASSWORD=dev_password
+```
+
+```bash Production
+# Production environment
+SPRING_PROFILES_ACTIVE=prod
+
+# Database
+SPRING_DATASOURCE_URL=jdbc:postgresql://db:5432/task_pro_db
+SPRING_DATASOURCE_USERNAME=task_pro_user
+SPRING_DATASOURCE_PASSWORD=<REPLACE_WITH_SECURE_PASSWORD>
+
+# CORS
+APP_CORS_ALLOWED_ORIGINS=https://app.taskpro.com,https://www.taskpro.com
+
+# JVM
+JAVA_TOOL_OPTIONS="-Xms512m -Xmx1024m"
+
+# PostgreSQL
+POSTGRES_DB=task_pro_db
+POSTGRES_USER=task_pro_user
+POSTGRES_PASSWORD=<REPLACE_WITH_SECURE_PASSWORD>
+```
+
+```bash Easypanel
+# Easypanel deployment
+SPRING_PROFILES_ACTIVE=prod
+
+# Database (adjust host to your Easypanel DB service)
+SPRING_DATASOURCE_URL=jdbc:postgresql://db:5432/task_pro_db
+SPRING_DATASOURCE_USERNAME=task_pro_user
+SPRING_DATASOURCE_PASSWORD=<SET_IN_EASYPANEL_SECRETS>
+
+# CORS
+APP_CORS_ALLOWED_ORIGINS=https://yourdomain.com
+
+# Optional: JVM tuning
+JAVA_TOOL_OPTIONS="-Xms512m -Xmx1024m -XX:+UseG1GC"
+```
+
+</CodeGroup>
+
+## Environment Variables Reference Table
+
+| Variable | Type | Default | Required | Description |
+|----------|------|---------|----------|-------------|
+| `SPRING_PROFILES_ACTIVE` | string | `dev` | No | Active Spring profile (`dev`\|`prod`) |
+| `SPRING_DATASOURCE_URL` | string | `jdbc:postgresql://localhost:5432/task_pro_db` | Yes | JDBC connection URL |
+| `SPRING_DATASOURCE_USERNAME` | string | `task_pro_user` | Yes | Database username |
+| `SPRING_DATASOURCE_PASSWORD` | string | `task_pro_pass` | Yes | Database password |
+| `SPRING_JPA_HBM2DDL` | string | `auto` | No | Hibernate DDL mode |
+| `SPRING_JPA_DIALECT` | string | `PostgreSQLDialect` | No | SQL dialect |
+| `SPRING_JPA_SHOW_SQL` | boolean | `false` | No | Enable SQL logging |
+| `APP_CORS_ALLOWED_ORIGINS` | string | `http://localhost:3000` | No | Allowed CORS origins |
+| `PORT` | integer | `8080` | No | Server port |
+| `JAVA_TOOL_OPTIONS` | string | `-Xms256m -Xmx512m` | No | JVM options |
+| `POSTGRES_DB` | string | `task_pro_db` | No* | PostgreSQL database name |
+| `POSTGRES_USER` | string | `task_pro_user` | No* | PostgreSQL username |
+| `POSTGRES_PASSWORD` | string | `task_pro_pass` | No* | PostgreSQL password |
+
+<Note>
+\* Required only when using Docker Compose with PostgreSQL service
+</Note>
+
+## Security Best Practices
+
+<AccordionGroup>
+  <Accordion title="Use Secrets Management">
+    Store sensitive variables in platform-provided secrets:
+    - **Easypanel**: Use the Secrets tab
+    - **Docker Swarm**: Use `docker secret create`
+    - **Kubernetes**: Use Secrets and ConfigMaps
+    - **Cloud platforms**: Use native secrets managers (AWS Secrets Manager, Google Secret Manager, etc.)
+  </Accordion>
+
+  <Accordion title="Restrict CORS Origins">
+    ```bash
+    # Bad (allows all origins)
+    APP_CORS_ALLOWED_ORIGINS=*
+
+    # Good (specific origins)
+    APP_CORS_ALLOWED_ORIGINS=https://app.example.com,https://www.example.com
+    ```
+  </Accordion>
+
+  <Accordion title="Use Strong Passwords">
+    Generate secure passwords:
+    ```bash
+    # Using openssl
+    openssl rand -base64 32
+
+    # Using pwgen
+    pwgen -s 32 1
+    ```
+  </Accordion>
+
+  <Accordion title="Validate Schema in Production">
+    Always use `validate` mode in production:
+    ```bash
+    SPRING_JPA_HBM2DDL=validate
+    ```
+    This prevents accidental schema changes.
+  </Accordion>
+</AccordionGroup>
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Database connection refused">
+    **Check:**
+    - Is `SPRING_DATASOURCE_URL` using correct host?
+    - In Docker: use service name (`db`), not `localhost`
+    - Is PostgreSQL running? `docker compose ps`
+    - Are credentials correct?
+  </Accordion>
+
+  <Accordion title="CORS errors in browser">
+    **Check:**
+    - Is frontend origin listed in `APP_CORS_ALLOWED_ORIGINS`?
+    - Include protocol (`https://`) and port if non-standard
+    - No trailing slashes in origins
+    - Restart application after changing CORS config
+  </Accordion>
+
+  <Accordion title="Schema validation errors">
+    **If using `ddl-auto=validate`:**
+    - Database schema doesn't match entities
+    - Run with `update` first to create schema
+    - Or manually create/update schema
+    - Use migrations (Flyway/Liquibase) for production
+  </Accordion>
+
+  <Accordion title="Out of memory errors">
+    **Increase JVM memory:**
+    ```bash
+    JAVA_TOOL_OPTIONS="-Xms512m -Xmx1024m"
+    ```
+    Or increase container memory limits.
+  </Accordion>
+</AccordionGroup>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Docker Deployment" icon="docker" href="/deployment/docker">
+    Learn about Docker configuration and deployment
+  </Card>
+  <Card title="Database Setup" icon="database" href="/deployment/database-setup">
+    Configure PostgreSQL and understand the schema
+  </Card>
+</CardGroup>

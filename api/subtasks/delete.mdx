@@ -1,0 +1,116 @@
+---
+title: 'Delete Subtask'
+description: 'Delete an existing subtask'
+api: 'DELETE /api/subtasks/{subtaskId}'
+---
+
+## Endpoint
+
+`DELETE /api/subtasks/{subtaskId}`
+
+Permanently deletes a subtask. This action cannot be undone.
+
+<Warning>
+This operation is irreversible. The subtask and all its associated data will be permanently removed.
+</Warning>
+
+<Note>
+This endpoint requires JWT authentication via Bearer token. You can only delete subtasks that belong to your tasks.
+</Note>
+
+## Path Parameters
+
+<ParamField path="subtaskId" type="Long" required>
+  The ID of the subtask to delete
+</ParamField>
+
+## Response
+
+On successful deletion, this endpoint returns a `204 No Content` status with an empty response body.
+
+## Code Examples
+
+<CodeGroup>
+
+```bash cURL
+curl -X DELETE https://api.taskpro.com/api/subtasks/42 \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN"
+```
+
+```javascript JavaScript
+const response = await fetch('https://api.taskpro.com/api/subtasks/42', {
+  method: 'DELETE',
+  headers: {
+    'Authorization': 'Bearer YOUR_JWT_TOKEN'
+  }
+});
+
+// Returns 204 No Content on success
+if (response.status === 204) {
+  console.log('Subtask deleted successfully');
+}
+```
+
+```python Python
+import requests
+
+url = "https://api.taskpro.com/api/subtasks/42"
+headers = {
+    "Authorization": "Bearer YOUR_JWT_TOKEN"
+}
+
+response = requests.delete(url, headers=headers)
+
+# Returns 204 No Content on success
+if response.status_code == 204:
+    print("Subtask deleted successfully")
+```
+
+```java Java
+HttpClient client = HttpClient.newHttpClient();
+HttpRequest request = HttpRequest.newBuilder()
+    .uri(URI.create("https://api.taskpro.com/api/subtasks/42"))
+    .header("Authorization", "Bearer YOUR_JWT_TOKEN")
+    .DELETE()
+    .build();
+
+HttpResponse<String> response = client.send(request, 
+    HttpResponse.BodyHandlers.ofString());
+
+// Returns 204 No Content on success
+if (response.statusCode() == 204) {
+    System.out.println("Subtask deleted successfully");
+}
+```
+
+</CodeGroup>
+
+## Response Examples
+
+<CodeGroup>
+
+```text 204 No Content
+(Empty response body)
+```
+
+```json 401 Unauthorized
+{
+  "detail": "Authentication required"
+}
+```
+
+```json 404 Not Found
+{
+  "detail": "Subtask not found"
+}
+```
+
+</CodeGroup>
+
+## Error Responses
+
+| Status Code | Description |
+|-------------|-------------|
+| 204 | Subtask deleted successfully (No Content) |
+| 401 | Unauthorized - Invalid or missing JWT token |
+| 404 | Subtask not found or you don't have access to it |

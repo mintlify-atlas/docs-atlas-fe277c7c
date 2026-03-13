@@ -1,0 +1,436 @@
+---
+title: 'Authentication'
+description: 'Understand how JWT-based authentication works in Task Pro API'
+---
+
+## Overview
+
+Task Pro API uses JWT (JSON Web Tokens) for stateless authentication. This approach provides secure, scalable authentication without requiring server-side session storage.
+
+## Authentication Architecture
+
+The authentication system consists of several key components:
+
+### JWT Authentication Filter
+
+The `JwtAuthFilter` intercepts all incoming requests and validates JWT tokens in the `Authorization` header:
+
+```kotlin JwtAuthFilter.kt
+@Component
+class JwtAuthFilter : OncePerRequestFilter() {
+    private val secret = System.getenv("SECRET_KEY") ?: "dev-secret"
+    private val algorithm = Algorithm.HMAC256(secret)
+
+    override fun doFilterInternal(
+        request: HttpServletRequest, 
+        response: HttpServletResponse, 
+        filterChain: FilterChain
+    ) {
+        val auth = request.getHeader("Authorization")
+        if (!auth.isNullOrBlank() && auth.startsWith("Bearer ")) {
+            val token = auth.substringAfter("Bearer ").trim()
+            try {
+                val decoded = JWT.require(algorithm).build().verify(token)
+                val sub = decoded.subject
+                if (!sub.isNullOrBlank()) {
+                    request.setAttribute("current_user_id", sub.toLong())
+                }
+            } catch (ex: Exception) {
+                log.debug("Invalid token: ${ex.message}")
+            }
+        }
+        filterChain.doFilter(request, response)
+    }
+}
+```
+
+The filter extracts the user ID from the token's subject claim and stores it as a request attribute for controllers to access.
+
+### Security Configuration
+
+The `SecurityConfig` class configures Spring Security to use JWT authentication:
+
+```kotlin SecurityConfig.kt
+@Configuration
+@EnableMethodSecurity
+class SecurityConfig(
+    private val jwtAuthFilter: JwtAuthFilter,
+    private val corsConfigurationSource: CorsConfigurationSource
+) {
+    @Bean
+    fun securityFilterChain(http: HttpSecurity): SecurityFilterChain {
+        http
+            .cors { it.configurationSource(corsConfigurationSource) }
+            .csrf { it.disable() }
+            .authorizeHttpRequests { auth ->
+                auth.requestMatchers("/api/**", "/actuator/health", "/actuator/info")
+                    .permitAll()
+                    .anyRequest().authenticated()
+            }
+            .httpBasic { it.disable() }
+
+        http.addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter::class.java)
+        return http.build()
+    }
+}
+```
+
+<Info>
+  All `/api/**` endpoints are publicly accessible. Authentication is enforced at the controller level by checking for the `current_user_id` request attribute.
+</Info>
+
+## Authentication Flow
+
+<Steps>
+  <Step title="User Registration">
+    New users register by providing their credentials to the `/api/auth/register` endpoint:
+
+    ```bash
+    POST /api/auth/register
+    Content-Type: application/json
+
+    {
+      "username": "johndoe",
+      "email": "john@example.com",
+      "password": "SecurePass123!",
+      "fullName": "John Doe"
+    }
+    ```
+
+    The `AuthService` hashes the password using BCrypt before storing it:
+
+    ```kotlin AuthService.kt
+    fun register(dto: UserCreateDto): UserResponseDto {
+        val hashed = passwordEncoder.encode(dto.password)
+        val user = User(
+            username = dto.username,
+            email = dto.email,
+            passwordHash = hashed,
+            fullName = dto.fullName,
+            createdAt = LocalDateTime.now()
+        )
+        val saved = userRepository.save(user)
+        return UserResponseDto(
+            userId = saved.userId!!,
+            username = saved.username,
+            email = saved.email,
+            fullName = saved.fullName,
+            avatarUrl = saved.avatarUrl,
+            isActive = saved.isActive,
+            emailVerified = saved.emailVerified,
+            createdAt = saved.createdAt
+        )
+    }
+    ```
+
+    **Response (HTTP 201):**
+
+    ```json
+    {
+      "userId": 1,
+      "username": "johndoe",
+      "email": "john@example.com",
+      "fullName": "John Doe",
+      "avatarUrl": null,
+      "isActive": true,
+      "emailVerified": false,
+      "createdAt": "2026-03-13T10:30:45.123"
+    }
+    ```
+  </Step>
+
+  <Step title="User Login">
+    Users authenticate by sending credentials to `/api/auth/login`:
+
+    ```bash
+    POST /api/auth/login
+    Content-Type: application/json
+
+    {
+      "email": "john@example.com",
+      "password": "SecurePass123!"
+    }
+    ```
+
+    The service validates credentials and generates a JWT token:
+
+    ```kotlin AuthService.kt
+    fun login(email: String, password: String): TokenDto {
+        val user = userRepository.findByEmail(email) 
+            ?: throw IllegalArgumentException("Invalid credentials")
+        
+        if (!passwordEncoder.matches(password, user.passwordHash ?: "")) {
+            throw IllegalArgumentException("Invalid credentials")
+        }
+        
+        val token = JWT.create()
+            .withSubject(user.userId.toString())
+            .withIssuedAt(Instant.now())
+            .sign(algorithm)
+        
+        return TokenDto(accessToken = token)
+    }
+    ```
+
+    **Response (HTTP 200):**
+
+    ```json
+    {
+      "accessToken": "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIiwiaWF0IjoxNzEwMzM0MjQ1fQ.abc123...",
+      "tokenType": "bearer"
+    }
+    ```
+
+    <Warning>
+      Store the access token securely on the client side. Never expose it in URLs or logs.
+    </Warning>
+  </Step>
+
+  <Step title="Making Authenticated Requests">
+    Include the JWT token in the `Authorization` header for all authenticated requests:
+
+    ```bash
+    GET /api/auth/me
+    Authorization: Bearer eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9...
+    ```
+
+    The `AuthController` retrieves the user ID from the request attribute:
+
+    ```kotlin AuthController.kt
+    @GetMapping("/me")
+    fun me(request: HttpServletRequest): ResponseEntity<Any> {
+        val userId = request.getAttribute("current_user_id") as? Long
+        if (userId == null) {
+            return ResponseEntity.status(401)
+                .body(mapOf("detail" to "Could not validate credentials"))
+        }
+        val user = userRepository.findById(userId)
+        if (user.isEmpty) {
+            return ResponseEntity.status(401)
+                .body(mapOf("detail" to "Could not validate credentials"))
+        }
+        val u = user.get()
+        return ResponseEntity.ok(mapOf(
+            "user_id" to u.userId,
+            "username" to u.username,
+            "email" to u.email,
+            "full_name" to u.fullName,
+            "avatar_url" to u.avatarUrl,
+            "is_active" to u.isActive,
+            "email_verified" to u.emailVerified,
+            "created_at" to u.createdAt
+        ))
+    }
+    ```
+
+    **Response (HTTP 200):**
+
+    ```json
+    {
+      "user_id": 1,
+      "username": "johndoe",
+      "email": "john@example.com",
+      "full_name": "John Doe",
+      "avatar_url": null,
+      "is_active": true,
+      "email_verified": false,
+      "created_at": "2026-03-13T10:30:45.123"
+    }
+    ```
+  </Step>
+</Steps>
+
+## Token Details
+
+### Token Structure
+
+Task Pro API uses JWT tokens with the following structure:
+
+<Accordion title="Token Components">
+  **Header:**
+  ```json
+  {
+    "typ": "JWT",
+    "alg": "HS256"
+  }
+  ```
+
+  **Payload:**
+  ```json
+  {
+    "sub": "1",           // User ID as string
+    "iat": 1710334245     // Issued at timestamp
+  }
+  ```
+
+  **Signature:**
+  The token is signed using HMAC-SHA256 with the `SECRET_KEY` environment variable.
+</Accordion>
+
+### Token Expiration
+
+<Warning>
+  The current implementation does **not** include an expiration time in the JWT token. For production use, you should add an expiration claim (`exp`) to improve security.
+</Warning>
+
+Recommended enhancement:
+
+```kotlin
+val token = JWT.create()
+    .withSubject(user.userId.toString())
+    .withIssuedAt(Instant.now())
+    .withExpiresAt(Instant.now().plusSeconds(86400)) // 24 hours
+    .sign(algorithm)
+```
+
+### Secret Key Configuration
+
+The JWT secret key is configured via the `SECRET_KEY` environment variable:
+
+```bash
+SECRET_KEY=your-super-secret-key-change-this-in-production
+```
+
+<Warning>
+  - Use a strong, randomly generated secret (at least 32 characters)
+  - Never commit secrets to version control
+  - Use different secrets for development and production
+  - Rotate secrets periodically
+</Warning>
+
+## Error Responses
+
+### Invalid Credentials
+
+When login credentials are incorrect:
+
+```json HTTP 500
+{
+  "timestamp": "2026-03-13T10:30:45.123",
+  "status": 500,
+  "error": "Internal Server Error",
+  "message": "Invalid credentials",
+  "path": "/api/auth/login"
+}
+```
+
+### Missing or Invalid Token
+
+When a token is missing or invalid for a protected endpoint:
+
+```json HTTP 401
+{
+  "detail": "Could not validate credentials"
+}
+```
+
+### Expired or Malformed Token
+
+The JWT filter silently ignores invalid tokens and the request proceeds without authentication. Protected endpoints will return a 401 error if the `current_user_id` attribute is not set.
+
+## Code Examples
+
+### Using Authentication in Your Controllers
+
+Other controllers can access the authenticated user ID from the request:
+
+```kotlin
+@RestController
+@RequestMapping("/api/tasks")
+class TaskController(private val taskService: TaskService) {
+    
+    @GetMapping
+    fun getTasks(request: HttpServletRequest): ResponseEntity<Any> {
+        val userId = request.getAttribute("current_user_id") as? Long
+        if (userId == null) {
+            return ResponseEntity.status(401)
+                .body(mapOf("detail" to "Authentication required"))
+        }
+        
+        val tasks = taskService.getTasksByUserId(userId)
+        return ResponseEntity.ok(tasks)
+    }
+}
+```
+
+### Client-Side Integration
+
+<CodeGroup>
+  ```javascript JavaScript/Fetch
+  // Login and store token
+  const response = await fetch('http://localhost:8080/api/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      email: 'john@example.com',
+      password: 'SecurePass123!'
+    })
+  });
+  
+  const { accessToken } = await response.json();
+  localStorage.setItem('token', accessToken);
+  
+  // Use token in subsequent requests
+  const tasksResponse = await fetch('http://localhost:8080/api/tasks', {
+    headers: {
+      'Authorization': `Bearer ${localStorage.getItem('token')}`
+    }
+  });
+  ```
+
+  ```python Python/Requests
+  import requests
+  
+  # Login and get token
+  response = requests.post('http://localhost:8080/api/auth/login', json={
+      'email': 'john@example.com',
+      'password': 'SecurePass123!'
+  })
+  
+  token = response.json()['accessToken']
+  
+  # Use token in subsequent requests
+  headers = {'Authorization': f'Bearer {token}'}
+  tasks = requests.get('http://localhost:8080/api/tasks', headers=headers)
+  ```
+
+  ```bash cURL
+  # Login and extract token
+  TOKEN=$(curl -s -X POST http://localhost:8080/api/auth/login \
+    -H "Content-Type: application/json" \
+    -d '{"email":"john@example.com","password":"SecurePass123!"}' \
+    | jq -r '.accessToken')
+  
+  # Use token in subsequent requests
+  curl http://localhost:8080/api/tasks \
+    -H "Authorization: Bearer $TOKEN"
+  ```
+</CodeGroup>
+
+## Security Best Practices
+
+<CardGroup cols={2}>
+  <Card title="Use HTTPS" icon="lock">
+    Always use HTTPS in production to prevent token interception
+  </Card>
+  <Card title="Strong Secrets" icon="key">
+    Use cryptographically secure random strings for `SECRET_KEY`
+  </Card>
+  <Card title="Token Expiration" icon="clock">
+    Implement token expiration and refresh mechanisms
+  </Card>
+  <Card title="Rate Limiting" icon="gauge">
+    Add rate limiting to login endpoints to prevent brute force attacks
+  </Card>
+</CardGroup>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="API Reference" icon="book" href="/api/auth/register">
+    Explore all available endpoints
+  </Card>
+  <Card title="Tasks Management" icon="list-check" href="/api/tasks/create">
+    Learn how to manage tasks, folders, and tags
+  </Card>
+</CardGroup>

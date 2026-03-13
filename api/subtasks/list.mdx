@@ -1,0 +1,182 @@
+---
+title: 'List Subtasks'
+description: 'Retrieve all subtasks for a specific task'
+api: 'GET /api/tasks/{taskId}/subtasks'
+---
+
+## Endpoint
+
+`GET /api/tasks/{taskId}/subtasks`
+
+Retrieves a list of all subtasks associated with a specific task. Only returns subtasks for tasks that the authenticated user has access to.
+
+<Note>
+This endpoint requires JWT authentication via Bearer token.
+</Note>
+
+## Path Parameters
+
+<ParamField path="taskId" type="Long" required>
+  The ID of the task whose subtasks you want to retrieve
+</ParamField>
+
+## Response
+
+Returns an array of subtask objects.
+
+<ResponseField name="subtaskId" type="Long">
+  The unique identifier for the subtask
+</ResponseField>
+
+<ResponseField name="taskId" type="Long">
+  The ID of the parent task
+</ResponseField>
+
+<ResponseField name="title" type="String">
+  The title of the subtask
+</ResponseField>
+
+<ResponseField name="description" type="String">
+  The description of the subtask (can be null)
+</ResponseField>
+
+<ResponseField name="tags" type="List<TagDto>">
+  List of tags associated with this subtask
+</ResponseField>
+
+<ResponseField name="durationTagId" type="Integer">
+  Duration tag ID if assigned (can be null)
+</ResponseField>
+
+<ResponseField name="status" type="String">
+  Current status of the subtask (pending, in_progress, completed)
+</ResponseField>
+
+<ResponseField name="completedAt" type="LocalDateTime">
+  Timestamp when the subtask was marked as completed (can be null)
+</ResponseField>
+
+<ResponseField name="displayOrder" type="Integer">
+  Display order for sorting subtasks
+</ResponseField>
+
+<ResponseField name="createdAt" type="LocalDateTime">
+  Timestamp when the subtask was created
+</ResponseField>
+
+<ResponseField name="updatedAt" type="LocalDateTime">
+  Timestamp when the subtask was last updated
+</ResponseField>
+
+## Code Examples
+
+<CodeGroup>
+
+```bash cURL
+curl -X GET https://api.taskpro.com/api/tasks/1/subtasks \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN"
+```
+
+```javascript JavaScript
+const response = await fetch('https://api.taskpro.com/api/tasks/1/subtasks', {
+  method: 'GET',
+  headers: {
+    'Authorization': 'Bearer YOUR_JWT_TOKEN'
+  }
+});
+
+const subtasks = await response.json();
+```
+
+```python Python
+import requests
+
+url = "https://api.taskpro.com/api/tasks/1/subtasks"
+headers = {
+    "Authorization": "Bearer YOUR_JWT_TOKEN"
+}
+
+response = requests.get(url, headers=headers)
+subtasks = response.json()
+```
+
+```java Java
+HttpClient client = HttpClient.newHttpClient();
+HttpRequest request = HttpRequest.newBuilder()
+    .uri(URI.create("https://api.taskpro.com/api/tasks/1/subtasks"))
+    .header("Authorization", "Bearer YOUR_JWT_TOKEN")
+    .GET()
+    .build();
+
+HttpResponse<String> response = client.send(request, 
+    HttpResponse.BodyHandlers.ofString());
+```
+
+</CodeGroup>
+
+## Response Examples
+
+<CodeGroup>
+
+```json 200 OK
+[
+  {
+    "subtaskId": 42,
+    "taskId": 1,
+    "title": "Review documentation",
+    "description": "Check API docs for accuracy",
+    "tags": [
+      {
+        "tagId": 5,
+        "name": "documentation",
+        "color": "#3B82F6"
+      }
+    ],
+    "durationTagId": 2,
+    "status": "pending",
+    "completedAt": null,
+    "displayOrder": 0,
+    "createdAt": "2026-03-13T10:30:00",
+    "updatedAt": "2026-03-13T10:30:00"
+  },
+  {
+    "subtaskId": 43,
+    "taskId": 1,
+    "title": "Update examples",
+    "description": "Add more code examples",
+    "tags": [],
+    "durationTagId": null,
+    "status": "completed",
+    "completedAt": "2026-03-13T12:00:00",
+    "displayOrder": 1,
+    "createdAt": "2026-03-13T09:00:00",
+    "updatedAt": "2026-03-13T12:00:00"
+  }
+]
+```
+
+```json 200 OK - Empty List
+[]
+```
+
+```json 401 Unauthorized
+{
+  "detail": "Authentication required"
+}
+```
+
+```json 404 Not Found
+{
+  "detail": "Task not found"
+}
+```
+
+</CodeGroup>
+
+## Error Responses
+
+| Status Code | Description |
+|-------------|-------------|
+| 200 | Subtasks retrieved successfully |
+| 401 | Unauthorized - Invalid or missing JWT token |
+| 404 | Task not found or you don't have access to it |

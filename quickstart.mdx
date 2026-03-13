@@ -1,80 +1,275 @@
 ---
-title: "Quickstart"
-description: "Start building awesome documentation in minutes"
+title: Quickstart
+description: Get Task Pro API up and running in minutes
 ---
 
-## Get started in three steps
+This guide will help you get Task Pro API running locally for development or testing.
 
-Get your documentation site running locally and make your first customization.
+## Prerequisites
 
-### Step 1: Set up your local environment
+Before you begin, ensure you have the following installed:
 
-<AccordionGroup>
-  <Accordion icon="copy" title="Clone your docs locally">
-    During the onboarding process, you created a GitHub repository with your docs content if you didn't already have one. You can find a link to this repository in your [dashboard](https://dashboard.mintlify.com).
-    
-    To clone the repository locally so that you can make and preview changes to your docs, follow the [Cloning a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository) guide in the GitHub docs.
-  </Accordion>
-  <Accordion icon="rectangle-terminal" title="Start the preview server">
-    1. Install the Mintlify CLI: `npm i -g mint`
-    2. Navigate to your docs directory and run: `mint dev`
-    3. Open `http://localhost:3000` to see your docs live!
-    
-    <Tip>Your preview updates automatically as you edit files.</Tip>
-  </Accordion>
-</AccordionGroup>
+- **Java 17** or higher
+- **Docker** and **Docker Compose** (recommended)
+- **Gradle** (included via Gradle wrapper)
+- **PostgreSQL 15** (or use Docker Compose)
 
-### Step 2: Deploy your changes
+## Quick Start with Docker Compose
 
-<AccordionGroup>
-  <Accordion icon="github" title="Install our GitHub app">
-    Install the Mintlify GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app).
-    
-    Our GitHub app automatically deploys your changes to your docs site, so you don't need to manage deployments yourself.
-</Accordion>
-<Accordion icon="palette" title="Update your site name and colors">
-    For a first change, let's update the name and colors of your docs site.
+The fastest way to get started is using Docker Compose, which sets up both PostgreSQL and the API.
 
-    1. Open `docs.json` in your editor.
-    2. Change the `"name"` field to your project name.
-    3. Update the `"colors"` to match your brand.
-    4. Save and see your changes instantly at `http://localhost:3000`.
+<Steps>
+  <Step title="Clone the repository">
+    ```bash
+    git clone https://github.com/NonoDev-72/task-pro-api-v2.git
+    cd task-pro-api-v2
+    ```
+  </Step>
 
-    <Tip>Try changing the primary color to see an immediate difference!</Tip>
-  </Accordion>
-</AccordionGroup>
+  <Step title="Start PostgreSQL with Docker Compose">
+    ```bash
+    docker compose -f docker-compose.postgres.yml up -d
+    ```
 
-### Step 3: Go live
+    This starts PostgreSQL with default credentials:
+    - Database: `task_pro_db`
+    - Username: `task_pro_user`
+    - Password: `task_pro_pass`
+    - Port: `5432`
+  </Step>
 
-<Accordion icon="rocket" title="Publish your docs">
-  1. Commit and push your changes.
-  2. Your docs will update and be live in moments!
-</Accordion>
+  <Step title="Set environment variables">
+    Create a `.env` file or export the following variables:
 
-## Next steps
+    ```bash
+    export SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/task_pro_db
+    export SPRING_DATASOURCE_USERNAME=task_pro_user
+    export SPRING_DATASOURCE_PASSWORD=task_pro_pass
+    export SPRING_JPA_HIBERNATE_DDL_AUTO=update
+    export SECRET_KEY=your-secret-key-change-in-production
+    export APP_CORS_ALLOWED_ORIGINS=http://localhost:3000
+    ```
 
-Now that you have your docs running, explore these key features:
+    <Warning>
+    Change `SECRET_KEY` to a strong random value in production. This key is used to sign JWT tokens.
+    </Warning>
+  </Step>
+
+  <Step title="Run the API">
+    ```bash
+    ./gradlew bootRun
+    ```
+
+    The API will start on `http://localhost:8080`
+  </Step>
+
+  <Step title="Verify the API is running">
+    Test the health endpoint:
+
+    ```bash
+    curl http://localhost:8080/actuator/health
+    ```
+
+    You should see:
+    ```json
+    {
+      "status": "UP"
+    }
+    ```
+  </Step>
+</Steps>
+
+## Test the API
+
+Now that the API is running, let's create a user and authenticate.
+
+<Steps>
+  <Step title="Register a new user">
+    ```bash
+    curl -X POST http://localhost:8080/api/auth/register \
+      -H "Content-Type: application/json" \
+      -d '{
+        "username": "johndoe",
+        "email": "john@example.com",
+        "password": "SecurePass123!",
+        "fullName": "John Doe"
+      }'
+    ```
+
+    Response:
+    ```json
+    {
+      "userId": 1,
+      "username": "johndoe",
+      "email": "john@example.com",
+      "fullName": "John Doe",
+      "avatarUrl": null,
+      "isActive": true,
+      "emailVerified": false,
+      "createdAt": "2024-03-13T10:30:00"
+    }
+    ```
+  </Step>
+
+  <Step title="Login to get JWT token">
+    ```bash
+    curl -X POST http://localhost:8080/api/auth/login \
+      -H "Content-Type: application/json" \
+      -d '{
+        "email": "john@example.com",
+        "password": "SecurePass123!"
+      }'
+    ```
+
+    Response:
+    ```json
+    {
+      "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+      "tokenType": "Bearer"
+    }
+    ```
+
+    <Note>
+    Save the `accessToken` value - you'll need it for authenticated requests.
+    </Note>
+  </Step>
+
+  <Step title="Create your first task">
+    ```bash
+    curl -X POST http://localhost:8080/api/tasks \
+      -H "Content-Type: application/json" \
+      -H "Authorization: Bearer YOUR_ACCESS_TOKEN" \
+      -d '{
+        "title": "My first task",
+        "description": "Getting started with Task Pro API",
+        "status": "pending",
+        "priority": 1
+      }'
+    ```
+
+    Replace `YOUR_ACCESS_TOKEN` with the token from step 2.
+  </Step>
+
+  <Step title="List your tasks">
+    ```bash
+    curl -X GET http://localhost:8080/api/tasks \
+      -H "Authorization: Bearer YOUR_ACCESS_TOKEN"
+    ```
+  </Step>
+</Steps>
+
+## Alternative: Run without Docker
+
+If you prefer not to use Docker, you can run PostgreSQL locally.
+
+<Steps>
+  <Step title="Install PostgreSQL 15">
+    <CodeGroup>
+    ```bash Ubuntu/Debian
+    sudo apt update
+    sudo apt install postgresql-15
+    ```
+
+    ```bash macOS (Homebrew)
+    brew install postgresql@15
+    brew services start postgresql@15
+    ```
+
+    ```bash Windows
+    # Download from https://www.postgresql.org/download/windows/
+    ```
+    </CodeGroup>
+  </Step>
+
+  <Step title="Create database and user">
+    ```bash
+    psql -U postgres -c "CREATE DATABASE task_pro_db;"
+    psql -U postgres -c "CREATE USER task_pro_user WITH PASSWORD 'task_pro_pass';"
+    psql -U postgres -c "GRANT ALL PRIVILEGES ON DATABASE task_pro_db TO task_pro_user;"
+    ```
+  </Step>
+
+  <Step title="Configure and run">
+    Set the environment variables and run the API:
+
+    ```bash
+    export SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/task_pro_db
+    export SPRING_DATASOURCE_USERNAME=task_pro_user
+    export SPRING_DATASOURCE_PASSWORD=task_pro_pass
+    export SPRING_JPA_HIBERNATE_DDL_AUTO=update
+    export SECRET_KEY=your-secret-key-change-in-production
+
+    ./gradlew bootRun
+    ```
+  </Step>
+</Steps>
+
+## Configuration Options
+
+### Database Auto-creation
+
+The `SPRING_JPA_HIBERNATE_DDL_AUTO` setting controls how JPA manages the database schema:
+
+- `update` - Updates schema automatically (good for development)
+- `create` - Drops and recreates schema on startup
+- `validate` - Only validates schema, doesn't modify (recommended for production)
+- `none` - No schema management
+
+<Warning>
+In production, use `validate` and manage migrations with Flyway or Liquibase.
+</Warning>
+
+### CORS Configuration
+
+Configure allowed origins for your frontend:
+
+```bash
+export APP_CORS_ALLOWED_ORIGINS=http://localhost:3000,https://yourdomain.com
+```
+
+See the [CORS Configuration guide](/guides/cors-configuration) for more details.
+
+## Next Steps
 
 <CardGroup cols={2}>
-
-<Card title="Write Content" icon="pen-to-square" href="/essentials/markdown">
-  Learn MDX syntax and start writing your documentation.
-</Card>
-
-<Card title="Customize style" icon="palette" href="/essentials/settings">
-  Make your docs match your brand perfectly.
-</Card>
-
-<Card title="Add code examples" icon="square-code" href="/essentials/code">
-  Include syntax-highlighted code blocks.
-</Card>
-
-<Card title="API documentation" icon="code" href="/api-reference/introduction">
-  Auto-generate API docs from OpenAPI specs.
-</Card>
-
+  <Card title="Authentication" icon="shield-halved" href="/authentication">
+    Learn about JWT authentication and security
+  </Card>
+  <Card title="API Reference" icon="code" href="/api/auth/register">
+    Explore all available endpoints
+  </Card>
+  <Card title="Deploy to Production" icon="rocket" href="/deployment/overview">
+    Deploy with Docker and production best practices
+  </Card>
+  <Card title="CORS Setup" icon="globe" href="/guides/cors-configuration">
+    Configure CORS for your frontend
+  </Card>
 </CardGroup>
 
-<Note>
-  **Need help?** See our [full documentation](https://mintlify.com/docs) or join our [community](https://mintlify.com/community).
-</Note>
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Connection refused to PostgreSQL">
+    - Ensure PostgreSQL is running: `docker ps` or `systemctl status postgresql`
+    - Check the connection URL matches your PostgreSQL host and port
+    - Verify credentials are correct
+  </Accordion>
+
+  <Accordion title="Port 8080 already in use">
+    Change the server port:
+    ```bash
+    export SERVER_PORT=8081
+    ./gradlew bootRun
+    ```
+  </Accordion>
+
+  <Accordion title="JWT token validation fails">
+    - Ensure `SECRET_KEY` is set and matches between restarts
+    - Token may have expired - login again to get a new token
+    - Check the Authorization header format: `Bearer <token>`
+  </Accordion>
+
+  <Accordion title="Schema validation errors">
+    If using `SPRING_JPA_HIBERNATE_DDL_AUTO=validate`, ensure your database schema matches the entities. For development, use `update` instead.
+  </Accordion>
+</AccordionGroup>
