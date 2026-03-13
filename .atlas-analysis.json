@@ -1,0 +1,131 @@
+{
+  "projectType": "api-service",
+  "projectName": "Task Pro API",
+  "projectDescription": "A RESTful task management API built with Spring Boot and Kotlin, featuring JWT authentication, folder organization, tags, and subtasks.",
+  "theme": "sequoia",
+  "primaryColor": "#2563eb",
+  "lightColor": "#60a5fa",
+  "darkColor": "#1e40af",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "authentication"
+            ]
+          },
+          {
+            "group": "Deployment",
+            "pages": [
+              "deployment/overview",
+              "deployment/docker",
+              "deployment/environment-variables",
+              "deployment/database-setup"
+            ]
+          },
+          {
+            "group": "Guides",
+            "pages": [
+              "guides/cors-configuration",
+              "guides/security",
+              "guides/error-handling"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Authentication",
+            "pages": [
+              "api/auth/register",
+              "api/auth/login",
+              "api/auth/me"
+            ]
+          },
+          {
+            "group": "Tasks",
+            "pages": [
+              "api/tasks/create",
+              "api/tasks/list",
+              "api/tasks/get",
+              "api/tasks/update",
+              "api/tasks/delete"
+            ]
+          },
+          {
+            "group": "Folders",
+            "pages": [
+              "api/folders/create",
+              "api/folders/list",
+              "api/folders/get",
+              "api/folders/update",
+              "api/folders/delete"
+            ]
+          },
+          {
+            "group": "Tags",
+            "pages": [
+              "api/tags/create",
+              "api/tags/list",
+              "api/tags/get",
+              "api/tags/update",
+              "api/tags/delete"
+            ]
+          },
+          {
+            "group": "Subtasks",
+            "pages": [
+              "api/subtasks/create",
+              "api/subtasks/list",
+              "api/subtasks/update",
+              "api/subtasks/delete"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "JWT-based authentication and authorization",
+    "Hierarchical task organization with folders",
+    "Tag-based categorization with custom colors",
+    "Subtask support for breaking down complex tasks",
+    "Multi-status task tracking (pending, in-progress, completed, archived)",
+    "PostgreSQL database with JPA/Hibernate ORM",
+    "Docker containerization for easy deployment",
+    "CORS configuration for frontend integration",
+    "Spring Boot Actuator health checks"
+  ],
+  "publicApiSurface": [
+    "POST /api/auth/register",
+    "POST /api/auth/login",
+    "GET /api/auth/me",
+    "POST /api/tasks",
+    "GET /api/tasks",
+    "GET /api/tasks/{taskId}",
+    "PUT /api/tasks/{taskId}",
+    "DELETE /api/tasks/{taskId}",
+    "POST /api/folders",
+    "GET /api/folders",
+    "GET /api/folders/{folderId}",
+    "PUT /api/folders/{folderId}",
+    "DELETE /api/folders/{folderId}",
+    "POST /api/tags",
+    "GET /api/tags",
+    "GET /api/tags/{tagId}",
+    "PUT /api/tags/{tagId}",
+    "DELETE /api/tags/{tagId}",
+    "POST /api/subtasks",
+    "GET /api/tasks/{taskId}/subtasks",
+    "PUT /api/subtasks/{subtaskId}",
+    "DELETE /api/subtasks/{subtaskId}",
+    "GET /actuator/health"
+  ]
+}
